@@ -1,15 +1,26 @@
+/** Which people the cards show: everyone, people with work in the range, people with approvals waiting, people with tests. */
+export type CardFilter = 'active' | 'waiting' | 'tests' | null;
+
 interface Props {
   total: number;
-  /** How the contact list became the people shown, e.g. "of 128 contacts · −10 Faclon/IOsense · −2 duplicates". */
+  /** How the contact list became the people shown, e.g. "from 117 contacts · −11 excluded domains". */
   totalHint?: string;
   active: number;
   waiting: number;
+  /** People holding at least one waiting approval. */
+  waitingPeople: number;
+  /** Days the oldest waiting approval has waited, when known. */
+  oldestWaitingDays: number | null;
   avgUtil: number;
+  /** People with tests in the range (the average is over them). */
+  withTests: number;
+  filter: CardFilter;
+  onFilter: (f: CardFilter) => void;
 }
 
 /* Definitions (iosense.md §5–7): Total = everyone shown (the lab's contact list, after filters); Active = with a test or
    RTMS work (approval, result upload, plan) in the range; Waiting = approvals sitting at their stage now;
-   utilization = time with tests running, averaged over people with tests. */
+   utilization = time with tests running, averaged over people with tests. Each card filters the people below. */
 
 const Card = ({
   label,
@@ -17,32 +28,53 @@ const Card = ({
   icon,
   iconBg,
   hint,
+  pressed,
+  onClick,
+  action,
 }: {
   label: string;
   value: string | number;
   icon: React.ReactNode;
   iconBg: string;
   hint: string;
+  pressed: boolean;
+  onClick: () => void;
+  /** What a click does, for the tooltip. */
+  action: string;
 }) => (
-  <div className="bg-white rounded-lg shadow-sm border border-slate-100 px-3 py-2.5 flex items-center gap-3 min-w-0" title={hint}>
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={pressed}
+    title={`${hint}\n${action}`}
+    className={`bg-white rounded-lg shadow-sm border px-3 py-2.5 flex items-center gap-3 min-w-0 text-left transition hover:border-indigo-300 hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+      pressed ? 'border-indigo-400 ring-1 ring-indigo-400' : 'border-slate-100'
+    }`}
+  >
     <div className={`w-8 h-8 shrink-0 rounded-md flex items-center justify-center ${iconBg}`}>{icon}</div>
     <div className="min-w-0 flex-1">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-xs text-slate-500 font-medium truncate">{label}</p>
         <p className="text-lg font-bold text-slate-900 leading-tight tabular-nums">{value}</p>
       </div>
-      <p className="text-[11px] text-slate-400 truncate">{hint}</p>
+      <p className="text-[11px] text-slate-500 truncate">{hint}</p>
     </div>
-  </div>
+  </button>
 );
 
-export default function KPISection({ total, totalHint, active, waiting, avgUtil }: Props) {
+export default function KPISection(p: Props) {
+  // A click selects that card's people; clicking the selected card (or Total People) shows everyone again.
+  const pick = (f: CardFilter) => p.onFilter(p.filter === f ? null : f);
+  const pct = p.total ? Math.round((p.active / p.total) * 100) : 0;
   return (
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
       <Card
         label="Total People"
-        value={total}
-        hint={totalHint ?? 'Everyone in the lab list, after filters'}
+        value={p.total}
+        hint={p.totalHint ?? 'Everyone in the lab list'}
+        action="Click to show everyone"
+        pressed={p.filter === null}
+        onClick={() => p.onFilter(null)}
         iconBg="bg-indigo-50"
         icon={
           <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -52,8 +84,11 @@ export default function KPISection({ total, totalHint, active, waiting, avgUtil 
       />
       <Card
         label="Active People"
-        value={active}
-        hint="With tests, approvals or uploads in this range"
+        value={p.active}
+        hint={`${pct}% of people have work in this range`}
+        action="Click to show only people with tests, approvals or uploads in this range"
+        pressed={p.filter === 'active'}
+        onClick={() => pick('active')}
         iconBg="bg-emerald-50"
         icon={
           <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -63,8 +98,15 @@ export default function KPISection({ total, totalHint, active, waiting, avgUtil 
       />
       <Card
         label="Waiting Approvals"
-        value={waiting}
-        hint="Plans and reports at someone's stage now"
+        value={p.waiting}
+        hint={
+          p.waiting
+            ? `held by ${p.waitingPeople} ${p.waitingPeople === 1 ? 'person' : 'people'}${p.oldestWaitingDays ? ` · oldest ${p.oldestWaitingDays} day${p.oldestWaitingDays === 1 ? '' : 's'}` : ''}`
+            : 'Nothing waiting'
+        }
+        action="Click to show only people with approvals waiting on them"
+        pressed={p.filter === 'waiting'}
+        onClick={() => pick('waiting')}
         iconBg="bg-amber-50"
         icon={
           <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -74,8 +116,11 @@ export default function KPISection({ total, totalHint, active, waiting, avgUtil 
       />
       <Card
         label="Average Utilization"
-        value={`${avgUtil}%`}
-        hint="Time with tests running, across people with tests"
+        value={`${p.avgUtil}%`}
+        hint={p.withTests ? `across ${p.withTests} ${p.withTests === 1 ? 'person' : 'people'} with tests` : 'No tests in this range'}
+        action="Click to show only people with tests in this range"
+        pressed={p.filter === 'tests'}
+        onClick={() => pick('tests')}
         iconBg="bg-violet-50"
         icon={
           <svg className="w-5 h-5 text-violet-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">

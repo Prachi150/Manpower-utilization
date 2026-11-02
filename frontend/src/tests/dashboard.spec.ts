@@ -39,7 +39,7 @@ test('without a token the page says how to open it (no form); a token added to t
   expect(page.url()).not.toContain('sso=');
   await page.goto(`/#sso=${GOOD_SSO}`);
   await expect(card(page, 'Asha Verma')).toBeVisible();
-  await expect(page.getByText('IOsense live')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
   expect(page.url()).not.toContain('sso=');
 
   const logs = calls.filter((c) => c.path.includes('/LGEC/testLogs/'));
@@ -75,7 +75,14 @@ test('everyone in the lab list has a card, grouped by department; summary figure
 
   await expect(kpi(page, 'Total People')).toHaveText('9');
   // The card says how the contact list became the people: the vendor contact is left out, Meera's two records merge.
-  await expect(page.getByText('9 people from 11 contacts · −1 outside included domains · −1 duplicate')).toBeVisible();
+  await expect(page.getByText('from 11 contacts · −1 outside included domains · −1 duplicate')).toBeVisible();
+  // Each card's line carries a figure, not a description.
+  await expect(page.getByText('89% of people have work in this range')).toBeVisible();
+  await expect(page.getByText('held by 2 people · oldest 10 days')).toBeVisible();
+  await expect(page.getByText('across 4 people with tests')).toBeVisible();
+  // No decorative sidebar, no live badge.
+  await expect(page.locator('aside')).toHaveCount(0);
+  await expect(page.getByText('IOsense live')).toHaveCount(0);
   await expect(kpi(page, 'Active People')).toHaveText('8');
   await expect(kpi(page, 'Waiting Approvals')).toHaveText('3');
   await expect(kpi(page, 'Average Utilization')).toHaveText('56%');
@@ -151,9 +158,16 @@ test('Department filter and search by name or email', async ({ page }) => {
   await expect(kpi(page, 'Total People')).toHaveText('3');
   await expect(kpi(page, 'Active People')).toHaveText('2');
   await expect(kpi(page, 'Waiting Approvals')).toHaveText('1');
-  await page.getByLabel('Only people with work').check();
+  // The cards filter the people below; their figures stay those of the department.
+  const activeCard = page.getByRole('button', { name: /^Active People/ });
+  await activeCard.click();
+  await expect(activeCard).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
-  await page.getByLabel('Only people with work').uncheck();
+  await expect(kpi(page, 'Total People')).toHaveText('3');
+  await page.getByRole('button', { name: /^Average Utilization/ }).click();
+  await expect(page.locator('h3')).toHaveText(['Asha Verma']);
+  await page.getByRole('button', { name: /^Total People/ }).click();
+  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
   await page.getByRole('button', { name: 'QA Lab' }).click();
   await page.getByRole('button', { name: 'Clear all' }).click();
   await page.keyboard.press('Escape');
@@ -229,6 +243,12 @@ test('people outside the chambers: approvals waiting on them, approvals given an
   await expect(deepa).toContainText('View all work · 0 tests · 3 other items');
   await expect(card(page, 'Neha Rao')).toContainText('Results uploaded1');
   await expect(card(page, 'Kiran Das')).toContainText('Waiting for their approval1');
+  // The Waiting Approvals card shows only the people approvals are waiting on; clicking it again shows everyone.
+  const waitingCard = page.getByRole('button', { name: /^Waiting Approvals/ });
+  await waitingCard.click();
+  await expect(page.locator('h3')).toHaveText(['Deepa Shah', 'Kiran Das']);
+  await waitingCard.click();
+  await expect(page.locator('h3')).toHaveCount(9);
 
   await deepa.click();
   const board = page.getByRole('dialog', { name: 'Deepa Shah tasks' });

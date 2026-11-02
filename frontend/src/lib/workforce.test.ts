@@ -138,7 +138,7 @@ describe('buildWorkforce', () => {
     expect(hod.activityCounts).toEqual({ planApproval: 1, resultUpload: 1 });
     const kiran = view.people.find((p) => p.person.id === 'kiran')!;
     expect(kiran.waiting.map((w) => w.id)).toEqual(['p1']);
-    expect(totals(view.people)).toMatchObject({ activePeople: 2, waitingApprovals: 1 });
+    expect(totals(view.people)).toMatchObject({ activePeople: 2, waitingApprovals: 1, waitingPeople: 1, oldestWaitingSince: at(1), peopleWithTests: 1 });
     // One plan waiting on two approvers is on both cards but counts once.
     const both = buildWorkforce({ ...base, showEveryone: true, inspectorDepartments: [], pending: [wait('p1a', 'kiran@lab.example', 'p1'), wait('p1b', 'hod@lab.example', 'p1')] });
     expect(both.people.filter((p) => p.waiting.length).map((p) => p.person.id)).toEqual(['hod', 'kiran']);

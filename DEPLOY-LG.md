@@ -75,7 +75,7 @@ http://<server>:8425/#sso=<SSO token>
 1. In IOsense, go to **Profile → Generate Token** and copy the **SSO token**.
 2. Open the address above with the token at the end. Adding it to the address of an already open dashboard tab works too.
 
-After sign-in, the page shows the green **IOsense live** badge and one card per lab member, grouped by department, for the selected range (Today by default). The first load also reads the RTMS tables whole, so it takes longer than later date changes. The dashboard removes the token from the address bar straight away.
+After sign-in, the page shows the four summary cards (Total People, Active People, Waiting Approvals, Average Utilization) and one card per lab member, grouped by department, for the selected range (Today by default). The first load also reads the RTMS tables whole, so it takes longer than later date changes. The dashboard removes the token from the address bar straight away.
 
 - **Links from IOsense** should use this form, so users coming from IOsense are signed in directly.
 - **`?sso=<SSO token>` also works**, but prefer `#sso=`: the part after `#` is never sent to a web server, so it can't end up in a server log.
@@ -92,6 +92,8 @@ After sign-in, the page shows the green **IOsense live** badge and one card per 
 | **Waiting Approvals** | Test plans and result reports sitting now at a stage where someone must approve. Each counts once, however many approvers the stage has. Not limited to the range. |
 | **Utilization** ("time with tests running") | Hours in the range during which the person has at least one test running, divided by the range's hours (24 per day). Parallel tests count once, so it never exceeds 100%. A test's length is chamber time, not the person's working time. Approvals and uploads are shown as counts and add no hours. |
 | **Average Utilization** | The mean over people with tests in the range. |
+
+Each summary card is also a filter: click **Active People**, **Waiting Approvals** or **Average Utilization** to list only those people (people with work in the range, people approvals are waiting on, people with tests); click it again or **Total People** to show everyone. The card figures follow the Department and search filters, not the card picked. Waiting Approvals' line says how many people hold them and how old the oldest is.
 | **Statuses** | Scheduled (starts after now), In Progress (running now), Completed (stored as Completed, or its end date has passed), as on LG's chamber pages. |
 
 ## Settings (no rebuild needed)
@@ -109,7 +111,7 @@ The settings are in `site/dashboard-config.json`. To change a setting, edit the 
 | `people.excludeContactIds` | Contact IDs to leave out anyway, e.g. a test account with an LG address. |
 | `people.aliases` | Fixes for **Unmatched names**: `"<name as typed in the test log>": "<contact ID>"`. See below. |
 | `people.departments` | Department overrides: `"<contact ID>": "<department>"`. Otherwise the IOsense contact's Department is used, then its job title, then "Not set". |
-| `people.showEveryone` | `true` (default): every lab member has a card, even with nothing in the range. `false`: only people with work, plus `people.inspectorDepartments`. The page's **Only people with work** box does the same for one viewer. |
+| `people.showEveryone` | `true` (default): every lab member has a card, even with nothing in the range. `false`: only people with work, plus `people.inspectorDepartments`. Clicking the **Active People** card does the same for one viewer. |
 | `people.inspectorDepartments` | Only with `showEveryone: false`: departments whose members are shown even with no work in the range, e.g. `["QA Lab", "Engineer"]`. |
 | `rtms.enabled` | `true` (default): read the RTMS tables (Test_Plan, Test_Plan_Approval, Result_Plan, Result_Plan_Approval, Result_Upload) for approvals, uploads, plans and what waits on whom. `false`: tests only. |
 | `statuses` | Statuses shown on cards and in the person popup: `scheduled`, `inProgress`, `completed`. Not Started, Downtime and Cancelled have no source in IOsense yet; they need a code change before they can be listed here. |

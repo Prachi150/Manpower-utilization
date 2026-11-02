@@ -3,12 +3,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import DateRangePicker, { type DateRange } from './DateRangePicker';
 import { DepartmentFilter, PeopleFilter, matchesSearch } from './Filters';
 import InspectorCard from './InspectorCard';
-import KPISection from './KPISection';
+import KPISection, { type CardFilter } from './KPISection';
 import { DataNotices, UnmatchedNames } from './Notices';
 import PersonDialog from './PersonDialog';
 import SignInNotice from './SignInNotice';
 import { useWorkforce } from '@/hooks/useWorkforce';
-import { fmtTime, rangeLabel } from '@/lib/format';
+import { rangeLabel } from '@/lib/format';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { hasWork, totals } from '@/lib/workforce';
 import type { ContactStats } from '@/lib/people';
@@ -22,7 +22,7 @@ const today = (): DateRange => {
   return { start, end, presetLabel: 'Today', periodicity: 'Hourly' };
 };
 
-/** "of 128 contacts · −10 Faclon/IOsense · −2 duplicates": why the contact list and the people shown differ. */
+/** "from 117 contacts · −11 excluded domains · −1 duplicate": why the contact list and the people shown differ. */
 function contactsHint(s: ContactStats | undefined): string | undefined {
   if (!s) return undefined;
   const parts = [
@@ -33,15 +33,17 @@ function contactsHint(s: ContactStats | undefined): string | undefined {
   ]
     .filter(([n]) => n)
     .map(([n, label]) => `−${n} ${label}`);
-  return [`${s.people} people from ${s.contacts} contacts`, ...parts].join(' · ');
+  return [`from ${s.contacts} contacts`, ...parts].join(' · ');
 }
 
-const SIDEBAR = [
-  'M3 12l9-9 9 9M5 10v10h14V10',
-  'M4 6h16M4 12h16M4 18h16',
-  'M9 17v-6h13v6M9 11V5h13v6M3 5h4v14H3z',
-  'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
-];
+const DAY = 86_400_000;
+
+/** The summary cards' filters. */
+const CARD_FILTERS: Record<Exclude<CardFilter, null>, (s: PersonSummary) => boolean> = {
+  active: hasWork,
+  waiting: (s) => s.waiting.length > 0,
+  tests: (s) => s.tests.length > 0,
+};
 
 export default function ManpowerDashboard() {
   // Set on the client only, so the static HTML never carries the build date.
@@ -57,58 +59,44 @@ export default function ManpowerDashboard() {
   const [search, setSearch] = useState('');
   const [personIds, setPersonIds] = useState<string[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
-  const [onlyWithWork, setOnlyWithWork] = useState(false);
+  const [cardFilter, setCardFilter] = useState<CardFilter>(null);
   const [selected, setSelected] = useState<PersonSummary | null>(null);
   const closeBoard = useCallback(() => setSelected(null), []);
 
-  const people = useMemo(() => {
+  // Department and search filters; the summary cards count these people, so their figures don't change when a card is picked.
+  const filteredPeople = useMemo(() => {
     const all = view?.people ?? [];
     return all.filter(
       (s) =>
         (!departments.length || departments.includes(s.person.department)) &&
-        (!onlyWithWork || hasWork(s) || s.waiting.length > 0) &&
         (personIds.length ? personIds.includes(s.person.id) : matchesSearch(s.person, search)),
     );
-  }, [view, departments, onlyWithWork, personIds, search]);
+  }, [view, departments, personIds, search]);
+  // A picked card narrows the people shown below it.
+  const people = useMemo(() => (cardFilter ? filteredPeople.filter(CARD_FILTERS[cardFilter]) : filteredPeople), [filteredPeople, cardFilter]);
   // People arrive sorted by department; one section per department.
   const groups = useMemo(() => {
     const map = new Map<string, PersonSummary[]>();
     for (const s of people) map.set(s.person.department, [...(map.get(s.person.department) ?? []), s]);
     return [...map.entries()];
   }, [people]);
-  const kpi = totals(people);
-  const filtered = !!(search || personIds.length || departments.length || onlyWithWork);
+  const kpi = totals(filteredPeople);
+  const filtered = !!(search || personIds.length || departments.length || cardFilter);
   const clearFilters = () => {
     setSearch('');
     setPersonIds([]);
     setDepartments([]);
-    setOnlyWithWork(false);
+    setCardFilter(null);
   };
   const cfg = runtimeConfig();
 
   return (
     <div className="min-h-screen flex bg-slate-100">
-      <aside className="w-14 bg-slate-900 flex flex-col items-center py-4 gap-1" aria-hidden>
-        <div className="w-9 h-9 rounded-md bg-indigo-500 flex items-center justify-center text-white font-bold mb-3">M</div>
-        {SIDEBAR.map((d, i) => (
-          <span key={d} className={`w-10 h-10 rounded-md flex items-center justify-center ${i === 2 ? 'bg-slate-700 text-white' : 'text-slate-500'}`}>
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d={d} />
-            </svg>
-          </span>
-        ))}
-      </aside>
-
       <div className="flex-1 flex flex-col min-w-0">
         <header className="bg-white border-b border-slate-200 flex items-center justify-between gap-3 px-6 py-3 flex-wrap">
           <h1 className="text-base font-semibold text-slate-900">Workload Management Dashboard</h1>
           {view && data.status !== 'signin' && (
             <div className="flex items-center gap-3 text-xs text-slate-500">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
-                IOsense live
-              </span>
-              <span>Updated {fmtTime(view.asOf)}</span>
               <button onClick={data.reload} disabled={data.isRefreshing} className="rounded-md border border-slate-200 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                 {data.isRefreshing ? 'Refreshing…' : 'Refresh'}
               </button>
@@ -140,10 +128,6 @@ export default function ManpowerDashboard() {
               <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
                 <PeopleFilter people={view.people.map((p) => p.person)} search={search} onSearch={setSearch} selected={personIds} onSelect={setPersonIds} />
                 <div className="flex items-center gap-2 flex-wrap">
-                  <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 cursor-pointer">
-                    <input type="checkbox" checked={onlyWithWork} onChange={(e) => setOnlyWithWork(e.target.checked)} className="accent-indigo-600 w-4 h-4" />
-                    Only people with work
-                  </label>
                   <DateRangePicker value={range} onChange={setRange} />
                   <DepartmentFilter departments={view.departments} selected={departments} onChange={setDepartments} />
                 </div>
@@ -160,7 +144,18 @@ export default function ManpowerDashboard() {
               <DataNotices notices={view.notices} />
               <UnmatchedNames names={view.unmatched} />
 
-              <KPISection total={kpi.totalPeople} totalHint={contactsHint(view.contactStats)} active={kpi.activePeople} waiting={kpi.waitingApprovals} avgUtil={Math.round(kpi.averageUtilization)} />
+              <KPISection
+                total={kpi.totalPeople}
+                totalHint={contactsHint(view.contactStats)}
+                active={kpi.activePeople}
+                waiting={kpi.waitingApprovals}
+                waitingPeople={kpi.waitingPeople}
+                oldestWaitingDays={kpi.oldestWaitingSince != null ? Math.floor((view.asOf - kpi.oldestWaitingSince) / DAY) : null}
+                avgUtil={Math.round(kpi.averageUtilization)}
+                withTests={kpi.peopleWithTests}
+                filter={cardFilter}
+                onFilter={setCardFilter}
+              />
 
               <div className="mt-4">
                 {people.length === 0 ? (

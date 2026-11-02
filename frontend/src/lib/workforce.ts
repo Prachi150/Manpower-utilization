@@ -142,5 +142,10 @@ export function totals(people: readonly PersonSummary[]) {
     averageUtilization: withTests.length ? withTests.reduce((s, p) => s + p.utilization, 0) / withTests.length : 0,
     /** Plans and reports waiting now; one with two approvers at its stage counts once. */
     waitingApprovals: new Set(people.flatMap((p) => p.waiting.map((w) => w.item))).size,
+    /** People holding at least one waiting approval. */
+    waitingPeople: people.filter((p) => p.waiting.length > 0).length,
+    /** When the longest-waiting approval reached its stage (epoch ms), if known. */
+    oldestWaitingSince: people.flatMap((p) => p.waiting.map((w) => w.since)).reduce<number | null>((m, t) => (t != null && (m == null || t < m) ? t : m), null),
+    peopleWithTests: withTests.length,
   };
 }
