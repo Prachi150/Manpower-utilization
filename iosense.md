@@ -210,6 +210,7 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 | Average utilization | Mean over people with tests in the range (people with only RTMS work have no test time). |
 | Waiting Approvals | Plans and result reports at a stage now, counted once each (§2.3). |
 | Summary cards | Each card filters the people below (Active: with work in the range; Waiting: approvals waiting on them; Utilization: with tests); Total People shows everyone. Figures reflect Department / search filters only. Replaces the "Only people with work" box. The decorative sidebar and the "IOsense live" badge were removed at the user's request (2 Nov). |
+| Department sections | Accordions: each department heading collapses or expands its cards (all open at first); "Collapse all" / "Expand all" above the list. |
 | Utilization | Coverage: union of the person's test spans within the range ÷ the range's hours, labelled "time with tests running". One function, so Effort can replace it. |
 | Statuses | Scheduled, In Progress, Completed only (rule in §4). Not Started, Downtime and Cancelled stay hidden until LG defines them; config-driven. |
 | "N Active Tests" | Tests In Progress now, among those overlapping the range. |

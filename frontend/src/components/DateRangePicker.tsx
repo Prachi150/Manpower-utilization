@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 export type Periodicity = 'Hourly' | 'Daily' | 'Weekly' | 'Monthly' | 'Quarterly';
 
@@ -83,15 +83,74 @@ const fmtInputDate = (d: Date) =>
   `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
 const fmtInputTime = (d: Date) =>
   `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+/** "dd/mm/yyyy" → that day at midnight, or null for anything else (incl. 31/02/2026). */
 const parseDate = (s: string) => {
-  const [dd,mm,yy] = s.split('/').map(Number);
-  const d = new Date(yy, (mm||1)-1, dd||1);
-  return isNaN(d.getTime()) ? null : d;
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return null;
+  const [dd, mm, yy] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(yy, mm - 1, dd);
+  return d.getFullYear() === yy && d.getMonth() === mm - 1 && d.getDate() === dd ? d : null;
 };
-const parseTime = (s: string, base: Date) => {
-  const [h,m] = s.split(':').map(Number);
-  const x = new Date(base); x.setHours(h||0, m||0, 0, 0); return x;
+/** "hh:mm" on the base's day, or null. An end time covers its whole minute. */
+const parseTime = (s: string, base: Date, isEnd: boolean) => {
+  const m = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  const x = new Date(base);
+  x.setHours(Number(m[1]), Number(m[2]), isEnd ? 59 : 0, isEnd ? 999 : 0);
+  return x;
 };
+/** A new day, keeping the time of day of `time`. */
+const withTime = (day: Date, time: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), time.getHours(), time.getMinutes(), time.getSeconds(), time.getMilliseconds());
+
+const POP_W = 580;
+const POP_H = 540;
+const PAD = 16;
+/** Where the popover goes, from the trigger button's place on screen: right-aligned to it when there is room on the left, below it unless only above fits. */
+function placePopover(t: DOMRect): React.CSSProperties {
+  const horizontal = t.right - POP_W >= PAD ? { right: 0 } : { left: 0 };
+  const above = t.bottom + POP_H + PAD > window.innerHeight && t.top - POP_H - PAD >= 0;
+  return { ...horizontal, ...(above ? { bottom: t.height + 8 } : { top: t.height + 8 }) };
+}
+
+const INPUT = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400';
+
+/**
+ * A date or time box that keeps what is typed and applies it on leaving the box or pressing Enter.
+ * Text that can't be applied goes back to the current value. Follows outside changes (presets, calendar).
+ */
+function FieldInput({ label, value, placeholder, onCommit }: { label: string; value: string; placeholder: string; onCommit: (text: string) => boolean }) {
+  const id = useId();
+  const [text, setText] = useState(value);
+  const [shown, setShown] = useState(value);
+  if (shown !== value) {
+    setShown(value);
+    setText(value);
+  }
+  const commit = () => {
+    if (text.trim() !== value && !onCommit(text.trim())) setText(value);
+  };
+  return (
+    <div>
+      <label htmlFor={id} className="block text-[11px] font-semibold text-teal-600 mb-1">
+        {label} *
+      </label>
+      <input
+        id={id}
+        value={text}
+        placeholder={placeholder}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          }
+        }}
+        className={INPUT}
+      />
+    </div>
+  );
+}
 
 export default function DateRangePicker({ value, onChange }: Props) {
   const [open, setOpen] = useState(false);
@@ -100,52 +159,41 @@ export default function DateRangePicker({ value, onChange }: Props) {
   const [pickingStart, setPickingStart] = useState(true);
   const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
   const ref = useRef<HTMLDivElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  // Opening starts from the applied range, and places the popover from the trigger button alone (measuring the
+  // wrapper, which briefly contained the popover, used to push it off screen).
+  const toggle = () => {
     if (open) {
-      setDraft(value);
-      setViewMonth(new Date(value.start.getFullYear(), value.start.getMonth(), 1));
-      setPickingStart(true);
-      // Position the popover within viewport
-      requestAnimationFrame(() => {
-        if (!ref.current) return;
-        const trigger = ref.current.getBoundingClientRect();
-        const popW = 580;
-        const popH = 540;
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const pad = 16;
-
-        let left: number | undefined;
-        let right: number | undefined;
-        // Horizontal: prefer left-aligned, shift if overflows right
-        if (trigger.left + popW + pad > vw) {
-          // Anchor right edge to trigger right
-          right = 0;
-        } else {
-          left = 0;
-        }
-
-        // Vertical: prefer below, flip above if overflows bottom
-        let top: number | undefined;
-        let bottom: number | undefined;
-        if (trigger.bottom + popH + pad > vh) {
-          bottom = trigger.height + 8;
-        } else {
-          top = trigger.height + 8;
-        }
-
-        setPopoverStyle({
-          ...(left !== undefined ? { left } : {}),
-          ...(right !== undefined ? { right } : {}),
-          ...(top !== undefined ? { top } : {}),
-          ...(bottom !== undefined ? { bottom } : {}),
-          position: 'absolute',
-        });
-      });
+      setOpen(false);
+      return;
     }
-  }, [open, value]);
+    setDraft(value);
+    setViewMonth(new Date(value.start.getFullYear(), value.start.getMonth(), 1));
+    setPickingStart(true);
+    if (triggerRef.current) setPopoverStyle(placePopover(triggerRef.current.getBoundingClientRect()));
+    setOpen(true);
+  };
+
+  // Typed dates and times: keep the other end's time; an end before the start moves the other end.
+  const setStart = (start: Date) => setDraft({ ...draft, start, end: draft.end < start ? endOfDay(start) : draft.end, presetLabel: 'Custom' });
+  const setEnd = (end: Date) => setDraft({ ...draft, end, start: end < draft.start ? startOfDay(end) : draft.start, presetLabel: 'Custom' });
+  const commitDate = (which: 'start' | 'end') => (text: string) => {
+    const day = parseDate(text);
+    if (!day) return false;
+    if (which === 'start') setStart(withTime(day, draft.start));
+    else setEnd(withTime(day, draft.end));
+    setViewMonth(new Date(day.getFullYear(), day.getMonth(), 1));
+    return true;
+  };
+  const commitTime = (which: 'start' | 'end') => (text: string) => {
+    const t = parseTime(text, which === 'start' ? draft.start : draft.end, which === 'end');
+    if (!t) return false;
+    if (which === 'start') setStart(t);
+    else if (t >= draft.start) setEnd(t);
+    else return false;
+    return true;
+  };
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -207,7 +255,9 @@ export default function DateRangePicker({ value, onChange }: Props) {
       <div className="flex items-center gap-3">
         {/* Duration pill */}
         <button
-          onClick={() => setOpen((o) => !o)}
+          ref={triggerRef}
+          onClick={toggle}
+          aria-expanded={open}
           className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-full px-4 py-2 text-sm shadow-sm hover:shadow"
         >
           <span className="bg-slate-800 text-white text-xs font-semibold px-2.5 py-0.5 rounded-full">
@@ -226,9 +276,8 @@ export default function DateRangePicker({ value, onChange }: Props) {
       {/* Popover */}
       {open && (
         <div
-          ref={popoverRef}
           style={popoverStyle}
-          className="z-50 bg-white rounded-2xl shadow-2xl border border-slate-200 flex w-[580px] max-w-[calc(100vw-2rem)] overflow-hidden"
+          className="absolute z-50 bg-white rounded-2xl shadow-2xl border border-slate-200 flex w-[580px] max-w-[calc(100vw-2rem)] overflow-hidden"
         >
           {/* Preset sidebar */}
           <div className="w-[170px] border-r border-slate-100 py-3 flex-shrink-0">
@@ -251,38 +300,10 @@ export default function DateRangePicker({ value, onChange }: Props) {
           <div className="flex-1 p-5">
             {/* Date/Time inputs */}
             <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-teal-600 mb-1">Start Date *</label>
-                <input
-                  value={fmtInputDate(draft.start)}
-                  onChange={(e) => { const d = parseDate(e.target.value); if (d) setDraft({ ...draft, start: d, presetLabel: 'Custom' }); }}
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-teal-600 mb-1">Start Time *</label>
-                <input
-                  value={fmtInputTime(draft.start)}
-                  onChange={(e) => setDraft({ ...draft, start: parseTime(e.target.value, draft.start), presetLabel: 'Custom' })}
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-teal-600 mb-1">End Date *</label>
-                <input
-                  value={fmtInputDate(draft.end)}
-                  onChange={(e) => { const d = parseDate(e.target.value); if (d) setDraft({ ...draft, end: d, presetLabel: 'Custom' }); }}
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-teal-600 mb-1">End Time *</label>
-                <input
-                  value={fmtInputTime(draft.end)}
-                  onChange={(e) => setDraft({ ...draft, end: parseTime(e.target.value, draft.end), presetLabel: 'Custom' })}
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400"
-                />
-              </div>
+              <FieldInput label="Start Date" placeholder="dd/mm/yyyy" value={fmtInputDate(draft.start)} onCommit={commitDate('start')} />
+              <FieldInput label="Start Time" placeholder="hh:mm" value={fmtInputTime(draft.start)} onCommit={commitTime('start')} />
+              <FieldInput label="End Date" placeholder="dd/mm/yyyy" value={fmtInputDate(draft.end)} onCommit={commitDate('end')} />
+              <FieldInput label="End Time" placeholder="hh:mm" value={fmtInputTime(draft.end)} onCommit={commitTime('end')} />
             </div>
 
             {/* Calendar */}

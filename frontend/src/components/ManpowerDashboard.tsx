@@ -60,6 +60,8 @@ export default function ManpowerDashboard() {
   const [personIds, setPersonIds] = useState<string[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
   const [cardFilter, setCardFilter] = useState<CardFilter>(null);
+  // Department sections are accordions: all open at first.
+  const [collapsedDepts, setCollapsedDepts] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<PersonSummary | null>(null);
   const closeBoard = useCallback(() => setSelected(null), []);
 
@@ -172,23 +174,64 @@ export default function ManpowerDashboard() {
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-6">
-                    {groups.map(([dept, members]) => (
-                      <section key={dept} aria-label={`Department ${dept}`}>
-                        <h2 className="mb-3 flex items-baseline gap-2 text-sm font-semibold text-slate-800">
-                          {dept}
-                          <span className="text-xs font-normal text-slate-500">
-                            {members.length} {members.length === 1 ? 'person' : 'people'} · {members.filter(hasWork).length} active
-                          </span>
-                        </h2>
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {members.map((s) => (
-                            <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
-                          ))}
-                        </div>
-                      </section>
-                    ))}
-                  </div>
+                  <>
+                    {groups.length > 1 && (
+                      <div className="mb-1 flex justify-end">
+                        {groups.every(([dept]) => collapsedDepts[dept]) ? (
+                          <button type="button" onClick={() => setCollapsedDepts({})} className="text-xs font-medium text-indigo-600 hover:underline">
+                            Expand all
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setCollapsedDepts(Object.fromEntries(groups.map(([dept]) => [dept, true])))}
+                            className="text-xs font-medium text-indigo-600 hover:underline"
+                          >
+                            Collapse all
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <div className="space-y-4">
+                      {groups.map(([dept, members]) => {
+                        const open = !collapsedDepts[dept];
+                        return (
+                          <section key={dept} aria-label={`Department ${dept}`}>
+                            <h2 className="mb-2">
+                              <button
+                                type="button"
+                                onClick={() => setCollapsedDepts({ ...collapsedDepts, [dept]: open })}
+                                aria-expanded={open}
+                                className="-ml-1 flex items-baseline gap-2 rounded px-1 py-0.5 text-sm font-semibold text-slate-800 hover:bg-slate-200/60"
+                              >
+                                <svg
+                                  className={`w-3.5 h-3.5 self-center text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`}
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.5"
+                                  viewBox="0 0 24 24"
+                                  aria-hidden
+                                >
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                                </svg>
+                                {dept}
+                                <span className="text-xs font-normal text-slate-500">
+                                  {members.length} {members.length === 1 ? 'person' : 'people'} · {members.filter(hasWork).length} active
+                                </span>
+                              </button>
+                            </h2>
+                            {open && (
+                              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {members.map((s) => (
+                                  <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
+                                ))}
+                              </div>
+                            )}
+                          </section>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
               </div>
             </>

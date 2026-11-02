@@ -100,6 +100,18 @@ test('everyone in the lab list has a card, grouped by department; summary figure
   ]);
   await expect(card(page, 'Vikram Singh')).toContainText('No tests in this range');
   await expect(card(page, 'Vikram Singh')).toContainText('None in this range');
+
+  // Departments are accordions; "Collapse all" / "Expand all" fold or open every one.
+  const qaHeader = page.getByRole('button', { name: /^QA Lab\s*3 people/ });
+  await qaHeader.click();
+  await expect(qaHeader).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('h3')).toHaveCount(6);
+  await qaHeader.click();
+  await expect(page.locator('h3')).toHaveCount(9);
+  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await expect(page.locator('h3')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Expand all' }).click();
+  await expect(page.locator('h3')).toHaveCount(9);
   const expected: Record<string, [string, string, string]> = {
     'Asha Verma': ['QA Lab', '100%', '1 Active Test'],
     'Sunil Mehta': ['Team Leader', '65%', '1 Active Test'],
@@ -168,7 +180,7 @@ test('Department filter and search by name or email', async ({ page }) => {
   await expect(page.locator('h3')).toHaveText(['Asha Verma']);
   await page.getByRole('button', { name: /^Total People/ }).click();
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
-  await page.getByRole('button', { name: 'QA Lab' }).click();
+  await page.getByRole('button', { name: 'QA Lab', exact: true }).click();
   await page.getByRole('button', { name: 'Clear all' }).click();
   await page.keyboard.press('Escape');
 
@@ -277,6 +289,46 @@ test('people outside the chambers: approvals waiting on them, approvals given an
   await page.screenshot({ path: 'test-results/03-approver-popup.png' });
   await board.getByPlaceholder('Search tests, plans, parts, chambers, plan IDs...').fill('door');
   await expect(board.locator('article')).toHaveCount(1);
+});
+
+test('the date range picker opens on screen; a preset, typed dates and times change the range that is loaded', async ({ page }) => {
+  const { calls } = await replayIOsense(page);
+  await openSignedIn(page);
+  const lastWindow = () => {
+    const c = calls.filter((x) => x.path.includes('/LGEC/testLogs/')).at(-1)?.body as { startTime: string; endTime: string } | undefined;
+    return c && { startTime: c.startTime, endTime: c.endTime };
+  };
+
+  await page.getByRole('button', { name: /Today\s*02 Nov 2026 - 02 Nov 2026/ }).click();
+  const apply = page.getByRole('button', { name: 'Apply' });
+  // It used to open far above the top of the page.
+  await expect(apply).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Yesterday', exact: true })).toBeInViewport();
+  await page.getByRole('button', { name: 'Yesterday', exact: true }).click();
+  await apply.click();
+  await expect(page.getByRole('button', { name: /Yesterday\s*01 Nov 2026 - 01 Nov 2026/ })).toBeVisible();
+  await expect.poll(lastWindow).toEqual({ startTime: '2026-10-31T18:30:00.000Z', endTime: '2026-11-01T18:29:59.999Z' });
+
+  // Typing keeps each character (it used to reformat on every key) and applies on leaving the box or Enter.
+  await page.getByRole('button', { name: /Yesterday\s*01 Nov/ }).click();
+  const startDate = page.getByLabel('Start Date');
+  await startDate.fill('');
+  await startDate.pressSequentially('28/10/2026');
+  await expect(startDate).toHaveValue('28/10/2026');
+  await startDate.press('Tab');
+  const startTime = page.getByLabel('Start Time');
+  await startTime.fill('');
+  await startTime.pressSequentially('09:30');
+  await expect(startTime).toHaveValue('09:30');
+  await startTime.press('Enter');
+  // Text that isn't a time goes back to the current value.
+  const endTime = page.getByLabel('End Time');
+  await endTime.fill('25:99');
+  await endTime.press('Tab');
+  await expect(endTime).toHaveValue('23:59');
+  await apply.click();
+  await expect(page.getByRole('button', { name: /Custom\s*28 Oct 2026 - 01 Nov 2026/ })).toBeVisible();
+  await expect.poll(lastWindow).toEqual({ startTime: '2026-10-28T04:00:00.000Z', endTime: '2026-11-01T18:29:59.999Z' });
 });
 
 test('an expired session says so; a new token in the address signs in again; Sign out clears the session', async ({ page }) => {
