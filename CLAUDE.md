@@ -1,6 +1,6 @@
-# Manpower-utilization - AI Assistant Guide
+# LG Manpower Visibility Dashboard - AI Assistant Guide
 
-    ## Project: IOsense Platform Integration
+    ## Project: This project is for LG RTMS 3.0
     Framework: react | Template: nextjs
 
     ## MCP Tools (REQUIRED)

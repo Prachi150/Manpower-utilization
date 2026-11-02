@@ -101,3 +101,7 @@
     # Temporary folders
     tmp/
     temp/
+# IOsense recordings: contain a live bearer token and personal data. Never commit.
+/*.txt
+/*.csv
+/*.har

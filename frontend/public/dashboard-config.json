@@ -1,0 +1,30 @@
+{
+  "iosenseApiUrl": "http://10.102.120.46:3002",
+  "iosenseOrganisation": "http://10.102.120.46",
+  "chamberPageUrl": "http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}",
+  "devices": [
+    { "devID": "LGPLC_J1", "name": "Chamber 01" },
+    { "devID": "LGPLC_K1", "name": "Chamber 04" },
+    { "devID": "LGPLC_H1", "name": "Chamber 05" },
+    { "devID": "LGPLC_E1", "name": "Chamber 07" },
+    { "devID": "LGPLC_N1", "name": "Chamber 08" },
+    { "devID": "LGPLC_M1", "name": "Chamber 09" },
+    { "devID": "LGPLC_L1", "name": "Chamber 11" },
+    { "devID": "LGPLC_A1", "name": "Chamber 12" },
+    { "devID": "LGPLC_G1", "name": "Chamber B" },
+    { "devID": "LGPLC_D1", "name": "Chamber C" },
+    { "devID": "LGPLC_B1", "name": "Chamber D" },
+    { "devID": "LGPLC_C1", "name": "Chamber F" },
+    { "devID": "Non_Chamber_Tests", "name": "Bench tests" }
+  ],
+  "people": {
+    "includeEmailDomains": ["lge.com", "lgepartner.com"],
+    "excludeContactIds": [],
+    "aliases": {},
+    "departments": {},
+    "inspectorDepartments": []
+  },
+  "statuses": ["scheduled", "inProgress", "completed"],
+  "utilization": { "mode": "coverage" },
+  "taskBoard": { "pageSize": 10 }
+}

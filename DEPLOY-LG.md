@@ -1,0 +1,206 @@
+# Manpower Visibility dashboard: deploying inside LG's network
+
+The dashboard is a folder of static web files. A small web server inside LG sends those files to each user's browser. The browser then reads data directly from IOsense, using that user's own IOsense sign-in.
+
+```
+LG user's browser ── loads the page ──▶ dashboard server, port 8425         (this package)
+        │
+        └────────── reads test logs ──▶ IOsense API, http://10.102.120.46:3002   (read-only)
+                    and contacts
+```
+
+The server stores no data, passwords or tokens, and never connects to IOsense itself. It is installed the same way as the Chamber Utilisation dashboard (port 8424) and can run on the same machine.
+
+## What you need
+
+- **A machine inside LG's network** that LG users' PCs can reach. The IOsense server (10.102.120.46) works.
+- **Node.js 18 or newer** on that machine (check with `node -v`). There is nothing to install with npm and no internet access is needed. If the machine has no Node.js, see [Without Node.js](#without-nodejs).
+- **TCP port 8425 open** from users' PCs to that machine, as was done for 8424. See step 5.
+- **Access to IOsense from users' PCs.** If IOsense opens for a user at http://10.102.120.46, the dashboard can read its data on that PC.
+
+## Install
+
+The package is `manpower-visibility-lg.tar.gz`. It contains `site/` (the dashboard), `serve.mjs` (the web server), this guide and `BUILD.txt` (the build date).
+
+1. **Copy it to the server.** Run this on the PC you use to SSH into LG; Windows 10 and later include `scp` and `tar`:
+   ```sh
+   scp manpower-visibility-lg.tar.gz <user>@<server>:~
+   ```
+2. **Unpack it and start it** on the server:
+   ```sh
+   tar -xzf ~/manpower-visibility-lg.tar.gz -C ~
+   node ~/manpower-visibility-lg/serve.mjs
+   ```
+   It prints the address, for example `http://10.102.120.46:8425/`. Press Ctrl+C to stop it.
+3. **Check it from an LG PC.** Open `http://<server>:8425/`. A card saying **Open this dashboard with an IOsense SSO token** should appear.
+4. **Keep it running** after you log out and after a reboot, with one of these:
+   - **pm2** (if `pm2 -v` works):
+     ```sh
+     pm2 start ~/manpower-visibility-lg/serve.mjs --name manpower-visibility
+     pm2 save
+     ```
+     Run `pm2 startup` once and follow the command it prints, so that pm2 starts again at boot. If Chamber Utilisation already runs under pm2, this step was done for it.
+   - **systemd** (needs sudo). Create `/etc/systemd/system/manpower-visibility.service`, using the path that `which node` prints:
+     ```ini
+     [Unit]
+     Description=Manpower Visibility dashboard
+     After=network.target
+
+     [Service]
+     User=<user>
+     ExecStart=/usr/bin/node /home/<user>/manpower-visibility-lg/serve.mjs
+     Restart=always
+
+     [Install]
+     WantedBy=multi-user.target
+     ```
+     Then run `sudo systemctl daemon-reload && sudo systemctl enable --now manpower-visibility`.
+   - **A Windows server**: create a Task Scheduler task that runs `node C:\manpower-visibility-lg\serve.mjs` at startup.
+5. **Open port 8425** on the server's firewall, as was done for 8424:
+   - Ubuntu: `sudo ufw allow 8425/tcp`
+   - RHEL or CentOS: `sudo firewall-cmd --permanent --add-port=8425/tcp && sudo firewall-cmd --reload`
+   - Windows: `netsh advfirewall firewall add rule name="Manpower Visibility" dir=in action=allow protocol=TCP localport=8425`
+   - Any firewall between the offices and the server is managed by LG IT.
+
+To use a different port, start the server with `PORT=<port> node serve.mjs`.
+
+## Signing in
+
+There is no sign-in form. The dashboard signs in from an IOsense SSO token in its address:
+
+```
+http://<server>:8425/#sso=<SSO token>
+```
+
+1. In IOsense, go to **Profile → Generate Token** and copy the **SSO token**.
+2. Open the address above with the token at the end. Adding it to the address of an already open dashboard tab works too.
+
+After sign-in, the page shows the green **IOsense live** badge and one card per person with tests in the selected range (Today by default). The dashboard removes the token from the address bar straight away.
+
+- **Links from IOsense** should use this form, so users coming from IOsense are signed in directly.
+- **`?sso=<SSO token>` also works**, but prefer `#sso=`: the part after `#` is never sent to a web server, so it can't end up in a server log.
+- **An SSO token works only once.** Each new sign-in needs a new token.
+- **The session belongs to one browser tab.** Closing the tab, or pressing **Sign out**, ends it.
+- **Without a token**, or when the session has expired, the page explains how to open it with one and links to IOsense.
+
+## What the figures mean
+
+| Figure | Definition |
+|---|---|
+| **Active Inspectors** | People tied to at least one test that overlaps the selected range. |
+| **Total Inspectors** | Active inspectors, plus members of the departments listed in `people.inspectorDepartments` who have no tests in the range. |
+| **Utilization** ("time with tests running") | Hours in the range during which the person has at least one test running, divided by the range's hours (24 per day). Parallel tests count once, so it never exceeds 100%. A test's length is chamber time, not the person's working time. |
+| **Average Utilization** | The mean over active inspectors. |
+| **Statuses** | Scheduled (starts after now), In Progress (running now), Completed (stored as Completed, or its end date has passed), as on LG's chamber pages. |
+
+## Settings (no rebuild needed)
+
+The settings are in `site/dashboard-config.json`. To change a setting, edit the file, save it and reload the page; no restart is needed. Every browser downloads this file, so **never put a password or token in it**.
+
+| Key | Meaning |
+|---|---|
+| `iosenseApiUrl` | The IOsense API address, as users' browsers reach it. |
+| `iosenseOrganisation` | The IOsense web address. It is sent as the `organisation` header, and the **Open IOsense** link points to it. |
+| `chamberPageUrl` | A device's IOsense page; `{devID}` becomes its device ID. Each test on a task board links to it. Set it to `""` to hide the links. |
+| `devices` | The devices whose test logs are read, with their display names: the 12 chambers and `Non_Chamber_Tests` (bench tests). If one doesn't answer, the page names it in a notice and shows the rest. |
+| `people.includeEmailDomains` | Only contacts with an email in these domains are people on the dashboard (default `lge.com`, `lgepartner.com`), which leaves out Faclon staff and test accounts. |
+| `people.excludeContactIds` | Contact IDs to leave out anyway, e.g. a test account with an LG address. |
+| `people.aliases` | Fixes for **Unmatched names**: `"<name as typed in the test log>": "<contact ID>"`. See below. |
+| `people.departments` | Department overrides: `"<contact ID>": "<department>"`. Otherwise the IOsense contact's Department is used, then its job title, then "Not set". |
+| `people.inspectorDepartments` | Departments whose members count in **Total Inspectors** even with no tests in the range, e.g. `["QA Lab", "Engineer"]`. Empty by default, so only people with tests are counted. |
+| `statuses` | Statuses shown on cards and task boards: `scheduled`, `inProgress`, `completed`. Not Started, Downtime and Cancelled have no source in IOsense yet; they need a code change before they can be listed here. |
+| `taskBoard.pageSize` | Tests shown per status column before **Show more** (default 10). |
+
+### Fixing unmatched names
+
+Inspectors are typed by hand in LG's test form, so a value may not match any IOsense contact, or may match more than one (for example a first name two people share). The dashboard never guesses: such tests are on no card, and the **Unmatched names** notice lists each value with its test count.
+
+To fix one:
+1. Find the person's **contact ID**. It is shown under their name on their task board, or in IOsense's contact list.
+2. Add the value, exactly as listed, to `people.aliases`:
+   ```json
+   "people": {
+     "aliases": { "Neha": "<contact ID>" }
+   }
+   ```
+3. Save and reload the page. The value disappears from the notice and its tests join that person's card.
+
+## Use http, not https
+
+The IOsense API runs on plain http, and browsers block an https page from calling an http API ("mixed content"). Serve the dashboard over http, the same way IOsense itself is served. If IOsense moves to https, serve the dashboard over https too and update `iosenseApiUrl`.
+
+The dashboard must sit at the root of its address, for example `http://<server>:8425/`. A sub-path such as `http://10.102.120.46/manpower/` needs a different build.
+
+## Without Node.js
+
+Any web server can host the `site` folder:
+
+- **nginx**:
+  ```nginx
+  server {
+    listen 8425;
+    root /home/<user>/manpower-visibility-lg/site;
+    location /_next/static/ { add_header Cache-Control "public, max-age=31536000, immutable"; }
+    location / { add_header Cache-Control "no-cache"; try_files $uri $uri.html $uri/ =404; }
+    error_page 404 /404.html;
+  }
+  ```
+- **Python 3**, for a quick trial: `python3 -m http.server 8425 --directory ~/manpower-visibility-lg/site`
+
+## Updating to a new version
+
+Copy the new `manpower-visibility-lg.tar.gz` to the server as in step 1, then run:
+
+```sh
+cp ~/manpower-visibility-lg/site/dashboard-config.json ~/manpower-config.backup.json
+rm -rf ~/manpower-visibility-lg/site
+tar -xzf ~/manpower-visibility-lg.tar.gz -C ~
+# Keep your settings (aliases, departments …):
+cp ~/manpower-config.backup.json ~/manpower-visibility-lg/site/dashboard-config.json
+pm2 restart manpower-visibility        # or: sudo systemctl restart manpower-visibility
+```
+
+Users see the new version the next time they reload the page.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The page doesn't open | On the server, run `curl -I http://localhost:8425/`. If it shows `200 OK`, a firewall is blocking port 8425 between the PC and the server (step 5). If not, the server isn't running: check `pm2 logs manpower-visibility` or `journalctl -u manpower-visibility`. |
+| `Port 8425 is already in use` | Another program is using the port. Start on another one with `PORT=<port> node serve.mjs` and use that port in links. |
+| "Could not reach IOsense at http://10.102.120.46:3002" | This PC can't reach the IOsense API. Check that IOsense opens on this PC, and that the dashboard address starts with `http://`, not `https://`. |
+| "SSO token was not accepted" | The token in the address has already been used or has expired. Generate a new one. |
+| "Your IOsense session has expired" | Generate a new SSO token and open the dashboard with it at the end of the address (`#sso=<token>`). |
+| "Chamber … could not be loaded" or "Bench tests could not be loaded" | IOsense didn't answer for that device. The other devices still show. Press **Refresh** to try again. |
+| A person is missing | Their tests may be under **Unmatched names** (add an alias), their email may be outside `people.includeEmailDomains`, or they have no tests in the range and their department isn't in `people.inspectorDepartments`. |
+| The old version still shows after an update | Reload with Ctrl+F5. |
+
+## What the dashboard calls in IOsense
+
+All calls are read-only. The dashboard never writes to IOsense.
+
+| Call | Purpose |
+|---|---|
+| `GET /api/retrieve-sso-token/{ssoToken}` | Sign-in: exchanges the SSO token for a session |
+| `GET /api/account/contact` | The contact list: people, emails and departments |
+| `GET /api/account/contact/customColumns` | Finds the Department column |
+| `PUT /api/account/LGEC/testLogs/{page}/{limit}` | Each device's test logs for the selected range |
+
+## Installing from git instead
+
+If the server can reach GitHub, the npm registry and Google Fonts (the build downloads the dashboard's font), it can build the dashboard itself. This needs **Node.js 20.9 or newer** (`nvm use 22`).
+
+```sh
+git clone <repository> ~/manpower-visibility
+cd ~/manpower-visibility/frontend
+npm ci
+npm run package:lg
+pm2 start release/manpower-visibility-lg/serve.mjs --name manpower-visibility
+pm2 save
+```
+
+To update: `cd ~/manpower-visibility && git pull && cd frontend && npm ci && npm run package:lg && pm2 restart manpower-visibility`. Keep site settings in `frontend/public/dashboard-config.json` in the repository so that they survive updates.
+
+## Building the package (Faclon)
+
+In `frontend/`, run `npm test` and `npm run build && npm run test:e2e`, then `npm run package:lg`. It writes `release/manpower-visibility-lg/` and `release/manpower-visibility-lg.tar.gz`.
