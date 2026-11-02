@@ -1,6 +1,6 @@
 # Manpower Visibility dashboard (LG reliability lab)
 
-Shows who in LG's reliability lab is running which tests, and how much of each person's time has tests running. It reads LG's own IOsense data live in the browser, signing in with an IOsense SSO token in its address (`#sso=<token>`). There is no backend and no built-in data.
+Shows what is on each person's plate in LG's reliability lab, by department: the tests they run (and how much of their time has tests running), the approvals, result uploads and plans they handled in RTMS, and the approvals waiting on them now. It reads LG's own IOsense data live in the browser, signing in with an IOsense SSO token in its address (`#sso=<token>`). There is no backend and no built-in data.
 
 - **Data and rules:** [iosense.md](iosense.md) records every IOsense call, the response shapes, the matching and status rules, and the decisions behind them.
 - **Deployment:** [DEPLOY-LG.md](DEPLOY-LG.md) covers installing on LG's server (port 8425), the settings in `dashboard-config.json`, and troubleshooting.
@@ -16,10 +16,10 @@ frontend/
   src/
     app/                         Next.js page (static export)
     auth/session.ts              SSO sign-in from #sso= / ?sso= in the address, session in sessionStorage
-    services/iosense/            read-only IOsense calls: test logs, contacts
+    services/iosense/            read-only IOsense calls: test logs, contacts, RTMS tables (getRows3)
     services/workforceService.ts loads a date range and builds the view
-    lib/                         people + name matching, status rule, utilization, config
-    components/                  dashboard, cards, task board, filters, notices
+    lib/                         people + name matching, status rule, utilization, RTMS work, config
+    components/                  dashboard, cards, person popup, filters, notices
     tests/                       Playwright tests against a stand-in IOsense API
 ```
 

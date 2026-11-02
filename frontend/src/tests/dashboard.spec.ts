@@ -2,16 +2,21 @@ import { test, expect, type Page } from '@playwright/test';
 import { atFixedNow, GOOD_SSO, openSignedIn, replayIOsense, useTestConfig } from './replay';
 
 /*
- * Expected for Today (2 Nov 2026, IST), from fixtures/iosense.ts:
- *   Asha Verma   QA Lab       100%  (a THB test runs all day)          1 running, 1 completed
- *   Sunil Mehta  Team Leader   65%  (15.5 h of 24; jobTitle fallback)   1 running
- *   Meera Iyer   REF R&D       42%  (10 h: 12 × 15 min + 4 h + 2 h + 1 h) 2 scheduled, 1 running, 12 completed
- *   Ravi         TL Lab        17%  (4 h)                               1 scheduled
- *   Kiran Das    QA Lab         0%  idle, counted because QA Lab is an inspector department
- *   Unmatched: Neha (3, two people), Unknown Person (2), blank (1). Average over the 4 active: 56%.
+ * Expected for Today (2 Nov 2026, IST), from fixtures/iosense.ts. Everyone in the lab list is shown, by department:
+ *   Engineer     Neha Gupta    operator of a plan uploaded today            (RTMS only)
+ *                Neha Rao      uploaded results today                       (RTMS only)
+ *   HOD          Deepa Shah    approved a plan today; 2 waiting (plan P1, report RES_TEST_1)
+ *   QA Lab       Asha Verma    100% (a THB test runs all day); 1 running, 1 completed; requested a result report
+ *                Kiran Das       0%; approved P1 (Lab PIC) today; P2 waiting for them
+ *                Vikram Singh  nothing: idle
+ *   REF R&D      Meera Iyer     42% (10 h: 12 × 15 min + 4 h + 2 h + 1 h) 2 scheduled, 1 running, 12 completed
+ *   Team Leader  Sunil Mehta    65% (15.5 h of 24; jobTitle fallback) 1 running
+ *   TL Lab       Ravi           17% (4 h) 1 scheduled; requested plan P1 today
+ *   Unmatched: Neha (3, two people), Unknown Person (2), blank (1) from test logs; former.staff@lab.example (1) from RTMS.
+ *   9 people, 8 active, 3 waiting approvals; average utilization over the 4 people with tests: 56%.
  */
 
-const card = (page: Page, name: string) => page.getByRole('button', { name: `Open ${name}'s task board` });
+const card = (page: Page, name: string) => page.getByRole('button', { name: `Open ${name}'s work list` });
 const kpi = (page: Page, label: string) => page.locator('p', { hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::p[1]');
 
 test.beforeEach(async ({ page }) => {
@@ -42,6 +47,11 @@ test('without a token the page says how to open it (no form); a token added to t
   expect(logs[0].body).toEqual({ startTime: '2026-11-01T18:30:00.000Z', endTime: '2026-11-02T18:29:59.999Z', devID: expect.any(String), search: {} });
   expect(calls.some((c) => c.method === 'GET' && c.path === '/api/account/contact')).toBe(true);
   expect(calls.some((c) => c.method === 'GET' && c.path === '/api/account/contact/customColumns')).toBe(true);
+  const tables = calls.filter((c) => c.path === '/api/account/table/getRows3');
+  expect(new Set(tables.map((c) => (c.body as { devID: string }).devID))).toEqual(
+    new Set(['Test_Plan', 'Test_Plan_Approval', 'Result_Plan', 'Result_Plan_Approval', 'Result_Upload']),
+  );
+  expect(tables[0].body).toEqual({ devID: expect.any(String), limit: 200, page: 1, rawData: true, exactMatch: false });
   expect(calls.filter((c) => /update|delete|save|create/i.test(c.path))).toEqual([]);
 });
 
@@ -59,16 +69,28 @@ test('?sso= in the query works too, and is removed from the address bar', async 
   expect(page.url()).not.toContain('sso=');
 });
 
-test('cards, summary figures and departments follow the agreed definitions', async ({ page }) => {
+test('everyone in the lab list has a card, grouped by department; summary figures follow the agreed definitions', async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
 
-  await expect(kpi(page, 'Total Inspectors')).toHaveText('5');
-  await expect(kpi(page, 'Active Inspectors')).toHaveText('4');
+  await expect(kpi(page, 'Total People')).toHaveText('9');
+  await expect(kpi(page, 'Active People')).toHaveText('8');
+  await expect(kpi(page, 'Waiting Approvals')).toHaveText('3');
   await expect(kpi(page, 'Average Utilization')).toHaveText('56%');
 
   const names = await page.locator('h3').allTextContents();
-  expect(names).toEqual(['Asha Verma', 'Sunil Mehta', 'Meera Iyer', 'Ravi', 'Kiran Das']);
+  expect(names).toEqual(['Neha Gupta', 'Neha Rao', 'Deepa Shah', 'Asha Verma', 'Kiran Das', 'Vikram Singh', 'Meera Iyer', 'Sunil Mehta', 'Ravi']);
+  const sections = await page.locator('main section[aria-label^="Department "] > h2').allTextContents();
+  expect(sections).toEqual([
+    'Engineer2 people · 2 active',
+    'HOD1 person · 1 active',
+    'QA Lab3 people · 2 active',
+    'REF R&D1 person · 1 active',
+    'Team Leader1 person · 1 active',
+    'TL Lab1 person · 1 active',
+  ]);
+  await expect(card(page, 'Vikram Singh')).toContainText('No tests in this range');
+  await expect(card(page, 'Vikram Singh')).toContainText('None in this range');
   const expected: Record<string, [string, string, string]> = {
     'Asha Verma': ['QA Lab', '100%', '1 Active Test'],
     'Sunil Mehta': ['Team Leader', '65%', '1 Active Test'],
@@ -84,8 +106,7 @@ test('cards, summary figures and departments follow the agreed definitions', asy
     await expect(c).toContainText('time with tests running');
   }
   await expect(card(page, 'Sunil Mehta')).toContainText('15.5 h / 24 h');
-  {
-  }
+  await expect(card(page, 'Ravi')).toContainText('Test plans requested1');
   // Only Scheduled, In Progress and Completed are shown.
   const meera = card(page, 'Meera Iyer');
   await expect(meera.getByRole('button', { name: /^Expand / })).toHaveCount(3);
@@ -102,24 +123,36 @@ test('the Unmatched names notice lists each raw value with its test count, never
   await replayIOsense(page);
   await openSignedIn(page);
   const notice = page.getByRole('region', { name: 'Unmatched names' });
-  await expect(notice).toContainText('3 inspector names in the test logs could not be tied to one person, so 6 tests are not on any card');
+  await expect(notice).toContainText('4 names could not be tied to one person, so 7 items are not on any card');
+  // One line by default; the table opens on demand.
+  await expect(notice.locator('table')).toHaveCount(0);
+  await notice.getByRole('button', { name: /Show/ }).click();
   const rows = await notice.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent)));
   expect(rows).toEqual([
-    ['Neha', '3', 'matches more than one person'],
-    ['Unknown Person', '2', 'matches no one'],
-    ['(blank)', '1', 'no inspector entered'],
+    ['Neha', 'test logs', '3', 'matches more than one person'],
+    ['Unknown Person', 'test logs', '2', 'matches no one'],
+    ['(blank)', 'test logs', '1', 'no inspector entered'],
+    ['former.staff@lab.example', 'RTMS', '1', 'matches no one'],
   ]);
-  await expect(page.getByRole('heading', { name: /Neha/ })).toHaveCount(0);
+  // A vendor address is not lab staff: neither a card nor unmatched.
+  await expect(page.locator('body')).not.toContainText('auditor@vendor.example');
+  // Both Nehas have cards (everyone is shown), but the 3 tests typed "Neha" are on neither.
+  for (const neha of ['Neha Gupta', 'Neha Rao']) await expect(card(page, neha)).toContainText('No tests in this range');
 });
 
 test('Department filter and search by name or email', async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
   await page.getByRole('button', { name: 'All Departments' }).click();
-  await page.getByLabel('QA Lab').check();
+  await page.getByRole('checkbox', { name: 'QA Lab' }).check();
+  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
+  await expect(kpi(page, 'Total People')).toHaveText('3');
+  await expect(kpi(page, 'Active People')).toHaveText('2');
+  await expect(kpi(page, 'Waiting Approvals')).toHaveText('1');
+  await page.getByLabel('Only people with work').check();
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
-  await expect(kpi(page, 'Total Inspectors')).toHaveText('2');
-  await expect(kpi(page, 'Active Inspectors')).toHaveText('1');
+  await page.getByLabel('Only people with work').uncheck();
+  await page.getByRole('button', { name: 'QA Lab' }).click();
   await page.getByRole('button', { name: 'Clear all' }).click();
   await page.keyboard.press('Escape');
 
@@ -128,18 +161,19 @@ test('Department filter and search by name or email', async ({ page }) => {
   await expect(page.locator('h3')).toHaveText(['Meera Iyer']);
 });
 
-test("an inspector's task board: status columns, newest first, show more, and chamber links", async ({ page }) => {
+test("clicking a person opens a popup listing their work: a section per status, newest first, show more, chamber links", async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
   // Expanding a status row on the card doesn't open the board.
   await card(page, 'Meera Iyer').getByRole('button', { name: 'Expand Completed' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(card(page, 'Meera Iyer')).toContainText('+7 more on the task board');
+  await expect(card(page, 'Meera Iyer')).toContainText('+7 more in their work list');
 
   await card(page, 'Meera Iyer').click();
   const board = page.getByRole('dialog', { name: 'Meera Iyer tasks' });
   await expect(board).toBeVisible();
   await expect(board).toContainText('Contact ID c-meera');
+  // Meera only has tests, so only the test-status sections show.
   expect(await board.locator('section').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))).toEqual(['Scheduled', 'In Progress', 'Completed']);
 
   const completed = board.getByRole('region', { name: 'Completed' });
@@ -156,18 +190,71 @@ test("an inspector's task board: status columns, newest first, show more, and ch
   await expect(link).toHaveAttribute('href', 'http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_A1');
   await expect(link).toHaveAttribute('target', '_blank');
 
-  await board.getByPlaceholder('Search tests, parts, chambers, plan IDs...').fill('spike');
+  await board.getByPlaceholder('Search tests, plans, parts, chambers, plan IDs...').fill('spike');
   await expect(board.locator('article')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(board).toHaveCount(0);
+  // The dashboard stays behind the popup; a click outside it or the close button closes it too.
+  await card(page, 'Meera Iyer').click();
+  await page.mouse.click(5, 450);
+  await expect(board).toHaveCount(0);
+  await card(page, 'Asha Verma').click();
+  await page.getByRole('dialog', { name: 'Asha Verma tasks' }).getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('if the bench-test device fails, a notice names it and the rest still loads', async ({ page }) => {
-  await replayIOsense(page, { fail: ['Non_Chamber_Tests'] });
+test('if the bench-test device or an RTMS table fails, a notice names it and the rest still loads', async ({ page }) => {
+  await replayIOsense(page, { fail: ['Non_Chamber_Tests', 'Result_Upload'] });
   await openSignedIn(page);
-  await expect(page.getByRole('status')).toContainText('Bench tests could not be loaded, so its tests are missing: Internal server error');
-  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Meera Iyer', 'Kiran Das']);
-  await expect(kpi(page, 'Active Inspectors')).toHaveText('2');
+  const status = page.getByRole('status').filter({ hasText: 'could not be loaded' });
+  await expect(status).toContainText('Bench tests could not be loaded, so its tests are missing: Internal server error');
+  await expect(status).toContainText('RTMS table Result_Upload could not be loaded, so its approvals and uploads are missing');
+  // Ravi still has his plan request; Sunil (bench only) and Neha Rao (uploads only) have nothing left.
+  await expect(card(page, 'Ravi')).toContainText('No tests in this range');
+  await expect(card(page, 'Sunil Mehta')).toContainText('None in this range');
+  await expect(kpi(page, 'Active People')).toHaveText('6');
+  await expect(page.getByRole('region', { name: 'Unmatched names' })).toContainText('3 names could not be tied');
+});
+
+test('people outside the chambers: approvals waiting on them, approvals given and uploads, on cards and in their popup', async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page);
+  const deepa = card(page, 'Deepa Shah');
+  await expect(deepa).toContainText('HOD');
+  await expect(deepa).toContainText('No tests in this range');
+  await expect(deepa).toContainText('Waiting for their approval2');
+  await expect(deepa).toContainText('Test plans approved1');
+  await expect(deepa).toContainText('View all work · 0 tests · 3 other items');
+  await expect(card(page, 'Neha Rao')).toContainText('Results uploaded1');
+  await expect(card(page, 'Kiran Das')).toContainText('Waiting for their approval1');
+
+  await deepa.click();
+  const board = page.getByRole('dialog', { name: 'Deepa Shah tasks' });
+  // Only the sections Deepa has anything in: what waits on her first, then the approvals she gave.
+  expect(await board.locator('section').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))).toEqual(['Waiting for approval', 'Approvals given']);
+  const waiting = board.getByRole('region', { name: 'Waiting for approval' });
+  // Oldest first: the report has waited since 08:00, the plan since Lab PIC approved it at 10:00.
+  await expect(waiting.locator('article')).toHaveCount(2);
+  await expect(waiting.locator('article').nth(0)).toContainText('Compressor endurance plan');
+  await expect(waiting.locator('article').nth(0)).toContainText('Result report');
+  await expect(waiting.locator('article').nth(0)).toContainText('Stage: HOD');
+  await expect(waiting.locator('article').nth(1)).toContainText('Door gasket reliability plan');
+  await expect(waiting.locator('article').nth(1)).toContainText('Stage: Product Incharge');
+  // Each section is an accordion: its header collapses and expands it.
+  const waitingHeader = waiting.getByRole('button', { name: /Waiting for approval/ });
+  await expect(waitingHeader).toHaveAttribute('aria-expanded', 'true');
+  await waitingHeader.click();
+  await expect(waitingHeader).toHaveAttribute('aria-expanded', 'false');
+  await expect(waiting.locator('article')).toHaveCount(0);
+  await waitingHeader.click();
+  await expect(waiting.locator('article')).toHaveCount(2);
+  const given = board.getByRole('region', { name: 'Approvals given' });
+  await expect(given.locator('article')).toHaveCount(1); // the QA HOD approval 3 days ago is outside Today
+  await expect(given).toContainText('LG_REL_TEST_P3');
+  await expect(given).toContainText('R&D TL');
+  await page.screenshot({ path: 'test-results/03-approver-popup.png' });
+  await board.getByPlaceholder('Search tests, plans, parts, chambers, plan IDs...').fill('door');
+  await expect(board.locator('article')).toHaveCount(1);
 });
 
 test('an expired session says so; a new token in the address signs in again; Sign out clears the session', async ({ page }) => {

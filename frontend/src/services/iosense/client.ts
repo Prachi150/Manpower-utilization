@@ -16,6 +16,8 @@ export const ENDPOINTS = {
   contacts: '/api/account/contact',
   /** GET → [column]: custom contact columns, including Department. */
   contactColumns: '/api/account/contact/customColumns',
+  /** PUT {devID, limit, page, rawData: true, exactMatch: false} → {totalCount, rows[]}: an RTMS table's rows. */
+  tableRows: '/api/account/table/getRows3',
 } as const;
 
 /**

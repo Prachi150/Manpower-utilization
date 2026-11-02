@@ -25,7 +25,7 @@ The site must be served over **http** from inside LG's network: an https page ca
 | 2 | `GET /api/account/contact` | People, emails, Department | **Used** (`services/iosense/contacts.ts`) |
 | 3 | `GET /api/account/contact/customColumns` | Finds the Department column key and choices | **Used** (`services/iosense/contacts.ts`) |
 | 4 | `GET /api/account/devices?projection=devID,devName&getCompressData=false` | Device display names | Not used: names are in `dashboard-config.json` |
-| 5 | `PUT /api/account/table/getRows3` | RTMS tables: plans, approvals, results | Not used in v1 (no approval credit) |
+| 5 | `PUT /api/account/table/getRows3` | RTMS tables: plans, approvals, results | **Used** (`services/iosense/tables.ts`) for 5 tables: who approved, uploaded, requested, operates, and what waits on whom (§2.3) |
 | 6 | `PUT /api/account/deviceData/lastDP` | Latest chamber readings (Runtime flag) | Not used (a possible future "Downtime") |
 | 7 | `PUT /api/account/devices/{page}/{limit}` | Device list with column names (`sensors[]`) | Development only, to read table column names |
 | 8 | `PUT /api/account/LGEC/runTimeDownTime` | Chamber run/down totals | **Avoid**: computed on request, slow |
@@ -78,22 +78,39 @@ Evidence after applying the rules in §5:
 
 ### 2.3 RTMS tables (optional)
 
-- **Request:** `PUT /api/account/table/getRows3`, body `{"devID": "<table>", "limit": 200, "page": n, "rawData": true, "exactMatch": false}`.
-- **Response:** `{success, data: {totalCount, rows: [{_id, devID, createdAt, data: {D0: …, D1: …}}]}}`. Columns are inside `data`. `createdAt` is when the row was written.
+- **Request:** `PUT /api/account/table/getRows3`, body `{"devID": "<table>", "limit": 200, "page": n, "rawData": true, "exactMatch": false}`. LG's app uses `limit: 25`; the dashboard reads 200 per page, page 1 then the rest 4 at a time.
+- **Response:** `{success, data: {totalCount, rows: [{_id, devID, createdAt, isUploadedFromExcel, data: {D0: …, D1: …}}]}}`. Columns are inside `data`. `createdAt` is when the row was written.
+- **No date filter is known**, so each table is read whole: once per session and again on Refresh, not on every date-range change (`services/workforceService.ts`). About 5,400 rows in 29 calls at the recorded sizes (Test_Item is not read).
 - Column names below come from the device list (`sensors[].sensorId → sensorName`). Only page 1 (newest 25 rows) of each table was recorded.
 
 | Table | Rows (totalCount) | Key columns |
 |---|---|---|
-| `Test_Plan` | 845 | D0 Test Plan ID · D2 Test Plan Name · D4 Part Name · D5 Part Number · D6 Supplier Name · D7 Uploaded Date (epoch ms) · D8 Uploaded By · D9 Base Part · D10 Change Point · D11 No. of Test · D12 No. of Sample · **D13 Status** · **D14 Current Stage Label** · **D19 Stages JSON** · D20 Operator Email · D21 Requester · D22 Watchers (email list) · D23 Model. D1 File Link, D3 Test Purpose (empty). |
+| `Test_Plan` | 845 | D0 Test Plan ID · D2 Test Plan Name · D4 Part Name · D5 Part Number · D6 Supplier Name · D7 Uploaded Date (epoch ms) · D8 Uploaded By (typed name) · D9 Base Part · D10 Change Point · D11 No. of Test · D12 No. of Sample · **D13 Status** · **D14 Test Plan Current Stage Label** · D15 Result Plan Current Stage Label · D16 Approval Date Time · D17 All Tests Uploaded Time · D18 Final Report Generation time · **D19 Stages JSON** · **D20 Operator Email** · **D21 Requester (email)** · D22 Watchers (email list) · D23 Model · D24 Result Watchers · D25 Plan Type. D1 File Link, D3 Test Purpose (empty). D15–D18, D24, D25 were empty in all 25 recorded rows. |
 | `Test_Plan_Approval` | 1,712 | D0 Test Plan ID · D1 Stage Label · D2 Approver Remarks · **D3 Approval Status** · **D4 Approver Email** · D5 sequence (`NNN-YYYYMMDD`) |
-| `Test_Item` | 4,432 | D0 Test Item ID · D1 Test Plan ID · D2 Category · D3 Test Type · D4 Test Item Name · D5 Test Method · D6 Standard · D7 Sample Quantity |
-| `Result_Upload` | 1,348 | D0 Test Item ID · D1 Test Plan ID · D2 Test Item Name · D5 Sample Quantity · D6 Images · D7 Remarks · D28 Submission ID · **D29 Submitted By (email)** |
+| `Test_Item` | 4,432 | D0 Test Item ID · D1 Test Plan ID · D2 Category · D3 Test Type · D4 Test Item Name · D5 Test Method · D6 Standard · D7 Sample Quantity · D8 Status · D9 Chamber · D10 Start Time · D11 End Time · D12–D14 part, supplier. D8–D11 empty in all 25 recorded rows; no person column, so not read. |
+| `Result_Upload` | 1,348 | D0 Test Item ID · D1 Test Plan ID · D2 Test Item Name · D3 Test Method · D4 Standard · D5 Sample Quantity · D6–D25 Images and Remarks 1–10 · D26 Overall Remarks · D27 Submission Time (empty in all 25) · D28 Submission ID · **D29 Submitted By (email)**. All 25 recorded rows `isUploadedFromExcel: true`. |
 | `Result_Plan` | 363 | D0 Result ID · D1 Test Plan ID · D2 Report Link · D3 Request By User · D4 Requested Time · **D6 Current Stage Label** · **D7 Approvers JSON** · D8 Requester Email · D10–D13 part, supplier, plan name |
 | `Result_Plan_Approval` | 1,158 | D0 Result ID · D1 Stage Label · D2 Remarks · **D3 Approval Status** · **D4 Approver Email** · D5 sequence |
 
-- **Stages / Approvers JSON:** `{"<stage label>": [{"email", "name"}], …}`. Plan stages seen: Lab PIC, Product Incharge (also spelled "Product incharge"), RAC PL, REF PL, R&D TL, Engineer. Result stages: Lab Incharge, HOD, QA HOD, REF PL, RAC PL, Product Incharge. Compare stage labels case-insensitively.
+- **Stages / Approvers JSON:** `{"<stage label>": [{"email", "name"}], …}`, returned as an **object** (not a string) with `rawData: true`; the dashboard accepts both. Plan stages seen: Lab PIC, Product Incharge (also spelled "Product incharge"), RAC PL, REF PL, R&D TL, Engineer. Result stages: Lab Incharge, HOD, QA HOD, REF PL, RAC PL, Product Incharge. Compare stage labels case-insensitively.
+- **Current stage:** Test_Plan D14 was set on 24 of 25 rows ("Lab PIC" 17, "R&D TL" 6, "REF PL" 1, "None" 1) and found among D19's keys in 24 of 24. Result_Plan D6 was set on 25 of 25 ("HOD" 13, "QA HOD" 10, …) and found among D7's keys in 25 of 25. Result_Plan D5 (Status) was empty in all 25.
 - **Plan status (D13) values seen:** "Test plan Under approval", "Test Plan Under Approval : <stage>". **No cancelled or rejected value appears** in the recorded rows, and the approval tables show only `APPROVED`. Whether LG records cancellations at all is unknown.
-- **People in these tables are identified by email.** Every approver, operator and result submitter email in the recorded rows matches a contact (25/25 per table), so approvals and result uploads can be credited to people reliably.
+- **People in these tables are identified by email.** Every approver, operator and result submitter email in the recorded rows matches a contact (25/25 per table), so approvals and result uploads can be credited to people reliably. D8 (Test_Plan) and D3 (Result_Plan) hold typed names and are not used; D21 and D8 (Result_Plan) hold the same people's emails.
+- **Coverage (recordings of 2 Nov):** of 104 lab people, 9 appear as test-log inspectors; the newest 25 rows of the RTMS tables add 11 more who inspect no tests (4 QA Lab, HOD, RAC, REF, Part Leader, Engineer, 2 Not set). 84 appear in neither. This is why the dashboard shows everyone and credits RTMS work (§7).
+
+**How the dashboard uses them** (`src/lib/rtms.ts`):
+
+| Work item | Table · person column · time | Card / board |
+|---|---|---|
+| Test plan approved | Test_Plan_Approval · D4 · `createdAt` (D5's date agrees) | "Test plans approved" · Approvals given |
+| Result report approved | Result_Plan_Approval · D4 · `createdAt` | "Result reports approved" · Approvals given |
+| Results uploaded | Result_Upload · D29 · D27, else `createdAt` | "Results uploaded" |
+| Test plan requested | Test_Plan · D21 · D7 | "Test plans requested" · Plans & reports |
+| Test plan as operator | Test_Plan · D20 · D7 | "Test plans as operator" · Plans & reports |
+| Result report requested | Result_Plan · D8 · D4 | "Result reports requested" · Plans & reports |
+| **Waiting for their approval** (now, any date) | Test_Plan D14 → D19[stage]; Result_Plan D6 → D7[stage] | Amber row on the card · first board column |
+
+Items count when their time is in the selected range. **Waiting** is "now": the approvers listed for the row's current stage, unless an APPROVED row for the same ID and stage exists in the approval table, or the row's status (D13 / D5) says approved, rejected, cancelled, closed or completed. "Since" is the latest approval of that ID, else when the plan or report was raised. A plan waiting on two approvers is on both cards and counts once in the Waiting Approvals figure. Emails outside `people.includeEmailDomains` are skipped (not lab staff); lab-domain emails that match no contact are listed under Unmatched names with source "RTMS".
 
 ### 2.4 Chamber state (optional)
 
@@ -103,7 +120,7 @@ Evidence after applying the rules in §5:
 
 ## 3. Devices
 
-26 devices exist. The dashboard reads test logs from these 13 (all type `LG_ENV_CHMBR_TST`, same 32 columns). Display names follow LG's Overview dashboard and Chamber Utilisation ("Chamber 01"); IOsense's own device names drop the zero ("Chamber 1"), and Chamber Utilisation records that LGPLC_J1 / LGPLC_E1 have swapped tags in IOsense, so the Overview names are used.
+The device list (`GET /api/account/devices?projection=devID,devName`, recorded again on 2 Nov) has **50 devices**: the 13 below, 13 `LGPLC_*_clone` copies, 14 `Dummy_Chamber_*`, 5 product devices (`LG_AirConditioner`, `LG_CeilingFan`, `LG_Microwave`, `LG_Refrigerator`, `LG_WashingMachine`) and the 6 RTMS tables. Earlier notes said 26. The dashboard reads test logs from these 13 (all type `LG_ENV_CHMBR_TST`, same 32 columns). Display names follow LG's Overview dashboard and Chamber Utilisation ("Chamber 01"); IOsense's own device names drop the zero ("Chamber 1"), and Chamber Utilisation records that LGPLC_J1 / LGPLC_E1 have swapped tags in IOsense, so the Overview names are used.
 
 | devID | Name | devID | Name |
 |---|---|---|---|
@@ -116,8 +133,8 @@ Evidence after applying the rules in §5:
 | **Non_Chamber_Tests** | Bench tests | | |
 
 - **`Non_Chamber_Tests` answers `testLogs`:** 518 tests from 1 Aug to 29 Oct 2026, more than any chamber. It is included; if it fails, the page names it in a notice and shows the rest.
-- The other 13 devices are the 6 RTMS tables (`CUSTOM_TABLE03`) and 7 `Dummy_Chamber_0x` devices (`CUSTOM_SECTIONS_01`), which are not real chambers. Ignored.
-- Device page link (each test on a task board): `http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}`.
+- The RTMS tables (`CUSTOM_TABLE03`) are read with getRows3 (§2.3). Clones, `Dummy_Chamber_*` (`CUSTOM_SECTIONS_01`: Test Name, Start/End Time, In Progress, Error, Idel; no person) and product devices are not real chambers and are ignored.
+- Device page link (each test in a person's popup): `http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}`.
 
 ## 4. Status rule
 
@@ -157,8 +174,10 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
     "excludeContactIds": [],
     "aliases": {},
     "departments": {},
-    "inspectorDepartments": []
+    "inspectorDepartments": [],
+    "showEveryone": true
   },
+  "rtms": { "enabled": true },
   "statuses": ["scheduled", "inProgress", "completed"],
   "utilization": { "mode": "coverage" },
   "taskBoard": { "pageSize": 10 }
@@ -169,32 +188,38 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 |---|---|
 | `people.aliases` | `"<raw inspector value>": "<contact id>"`, maintained by LG from the Unmatched names notice. A contact ID of a merged record works too. |
 | `people.departments` | `"<contact id>": "<department>"` overrides |
-| `people.inspectorDepartments` | Departments counted in Total Inspectors even with no tests in the range. Empty = only people with tests. |
+| `people.showEveryone` | `true` (default): every lab person has a card, grouped by department, even with nothing in the range. `false`: only people with work (tests, RTMS work or a waiting approval), plus `inspectorDepartments`. |
+| `people.inspectorDepartments` | With `showEveryone: false`, departments whose members are shown even with no work in the range. |
+| `rtms.enabled` | `true` (default): read the 5 RTMS tables and credit approvals, uploads and plans, and show what waits on whom. `false`: tests only. |
 | `statuses` | Statuses to show; only those `classifyTest()` supports are used |
 | `utilization.mode` | Only `coverage` exists; the formula is `utilization()` in `src/lib/utilization.ts` |
 | `taskBoard.pageSize` | Tests per status column before "Show more" |
 
-## 7. Decisions (2 Nov 2026)
+## 7. Decisions (2 Nov 2026; updated the same day for "all the people")
 
 | Topic | Decision |
 |---|---|
 | Designation | Department, else `jobTitle`, else "Not set"; overridable in config. The filter is labelled "Department". |
 | Active inspector | Tied to at least one test overlapping the selected range. |
-| Total inspectors | Active, plus contacts whose Department is in `people.inspectorDepartments` (empty until LG gives the list). |
-| Average utilization | Mean over active inspectors. |
+| Who is shown | **Everyone in the lab list** (contacts in `includeEmailDomains`, merged), grouped by department, not only chamber inspectors. Asked for on 2 Nov: "the manpower dashboard of all the people, not just the chamber ones". `people.showEveryone: false` returns to the earlier rule. |
+| Total / Active People | Total = everyone shown after filters. Active = a test overlapping the range or RTMS work in the range. Replaces Total / Active Inspectors. |
+| Average utilization | Mean over people with tests in the range (people with only RTMS work have no test time). |
+| Waiting Approvals | Plans and result reports at a stage now, counted once each (§2.3). |
 | Utilization | Coverage: union of the person's test spans within the range ÷ the range's hours, labelled "time with tests running". One function, so Effort can replace it. |
 | Statuses | Scheduled, In Progress, Completed only (rule in §4). Not Started, Downtime and Cancelled stay hidden until LG defines them; config-driven. |
 | "N Active Tests" | Tests In Progress now, among those overlapping the range. |
-| Approvals | No credit in v1; tests only. RTMS tables (§2.3) not called. |
+| RTMS work | Credited as **counts**, not hours: approvals given, results uploaded, plans requested / operated, result reports requested, and approvals waiting. Utilization stays "time with tests running": no hours per approval exist in the data, and none are invented. The user left the choice to us ("you figure it out"). |
 | Bench tests | Included; a failure becomes a notice and the rest loads. |
 | App | Separate static app on port 8425, packaged and deployed like Chamber Utilisation (`DEPLOY-LG.md`). Sign-in only from `#sso=` (or `?sso=`) in the address; no sign-in form. Port 8425 must be opened on LG's server firewall. |
-| Task board | A column per status, newest first, "Show more" paging per column; each test links to its device page. |
+| Person popup | Clicking a card opens a popup over the dashboard (replaces the full-page task board, 2 Nov) listing the person's work in sections: Waiting for approval, a section per test status, then Approvals given, Results uploaded, Plans & reports. Newest first (waiting: oldest first), "Show more" paging per section, each section an accordion (all open at first; its header collapses or expands it), search; sections the person has nothing in are left out; each test links to its device page. Esc, ✕ or a click outside closes it. |
 | Name matching | Unmatched names notice always visible (raw value + test count); `people.aliases` empty; never guess. |
 
-Still open with LG: the `inspectorDepartments` list; what Not Started, Downtime and Cancelled mean and where they are recorded; whether an Effort-based utilization is wanted later.
+Still open with LG: what Not Started, Downtime and Cancelled mean and where they are recorded; whether an Effort-based utilization (with hours per test, approval and upload) is wanted later; whether 51 people with Department "Not set" should get one.
 
 ## 8. Not yet recorded
 
 - `GET /api/retrieve-sso-token/{sso}` (taken from Chamber Utilisation's working code).
 - Test logs for 9 of the 12 chambers (only Chamber 1, 11 and 12 were recorded; the shape is the same).
-- RTMS table pages beyond the newest 25 rows; whether older plans include a cancelled or rejected status.
+- RTMS table pages beyond the newest 25 rows; whether older plans include a cancelled or rejected status, and what D13 / D14 hold once a plan is fully approved (the dashboard assumes "None" or a closed status; a stage whose approval exists is never shown as waiting).
+- Whether getRows3 accepts a date filter (`search`), which would avoid reading whole tables.
+- How long the full tables take to load inside LG (about 5,400 rows at recorded sizes; Result_Upload rows carry image links and remarks).

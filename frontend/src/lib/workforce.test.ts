@@ -4,7 +4,7 @@ import { classifyTest, shownStatuses } from './status';
 import { toTest } from './tests';
 import { coveredMs, utilization } from './utilization';
 import { buildWorkforce, totals } from './workforce';
-import type { Test } from '@/types/workforce';
+import type { Activity, PendingApproval, Test } from '@/types/workforce';
 
 const H = 3_600_000;
 const day = { start: Date.parse('2026-11-02T00:00:00+05:30'), end: Date.parse('2026-11-02T23:59:59.999+05:30') };
@@ -91,19 +91,70 @@ describe('buildWorkforce', () => {
   it('lists unmatched values with their test counts and never assigns them', () => {
     const view = buildWorkforce({ ...base, inspectorDepartments: [] });
     expect(view.unmatched).toEqual([
-      { raw: 'Unknown Person', tests: 2, reason: 'no match' },
-      { raw: '', tests: 1, reason: 'blank' },
+      { raw: 'Unknown Person', tests: 2, reason: 'no match', source: 'test logs' },
+      { raw: '', tests: 1, reason: 'blank', source: 'test logs' },
     ]);
   });
 
-  it('Total = active + idle members of the configured inspector departments; average over active only', () => {
+  it('without showEveryone: people with work, plus idle members of the configured departments; average over people with tests', () => {
     const none = totals(buildWorkforce({ ...base, inspectorDepartments: [] }).people);
-    expect(none).toMatchObject({ totalInspectors: 1, activeInspectors: 1 });
+    expect(none).toMatchObject({ totalPeople: 1, activePeople: 1 });
     const view = buildWorkforce({ ...base, inspectorDepartments: ['qa lab'] });
     expect(view.people.map((p) => p.person.id)).toEqual(['asha', 'kiran']);
     const t = totals(view.people);
-    expect(t).toMatchObject({ totalInspectors: 2, activeInspectors: 1 });
+    expect(t).toMatchObject({ totalPeople: 2, activePeople: 1 });
     expect(t.averageUtilization).toBeCloseTo(view.people[0].utilization, 6);
     expect(view.departments).toEqual(['QA Lab']);
+  });
+
+  const act = (id: string, who: string, at: number, kind: Activity['kind'] = 'planApproval'): Activity => ({ id, kind, at, who, title: id });
+  const wait = (id: string, who: string, item = id): PendingApproval => ({ id, item, kind: 'plan', title: id, stage: 'HOD', since: at(1), who });
+
+  it('showEveryone lists every person grouped by department, people with work first inside each', () => {
+    const view = buildWorkforce({ ...base, showEveryone: true, inspectorDepartments: [] });
+    expect(view.people.map((p) => [p.person.department, p.person.id])).toEqual([
+      ['HOD', 'hod'],
+      ['QA Lab', 'asha'],
+      ['QA Lab', 'kiran'],
+    ]);
+    expect(view.departments).toEqual(['HOD', 'QA Lab']);
+    expect(totals(view.people)).toMatchObject({ totalPeople: 3, activePeople: 1 });
+  });
+
+  it('credits RTMS work in the range by email, and approvals waiting now regardless of the range', () => {
+    const view = buildWorkforce({
+      ...base,
+      showEveryone: true,
+      inspectorDepartments: [],
+      activities: [
+        act('a1', 'HOD@lab.example', at(9)),
+        act('a2', 'hod@lab.example', at(11), 'resultUpload'),
+        act('old', 'hod@lab.example', day.start - 5 * H), // before the range
+      ],
+      pending: [wait('p1', 'kiran@lab.example')],
+    });
+    const hod = view.people.find((p) => p.person.id === 'hod')!;
+    expect(hod.activities.map((a) => a.id)).toEqual(['a2', 'a1']);
+    expect(hod.activityCounts).toEqual({ planApproval: 1, resultUpload: 1 });
+    const kiran = view.people.find((p) => p.person.id === 'kiran')!;
+    expect(kiran.waiting.map((w) => w.id)).toEqual(['p1']);
+    expect(totals(view.people)).toMatchObject({ activePeople: 2, waitingApprovals: 1 });
+    // One plan waiting on two approvers is on both cards but counts once.
+    const both = buildWorkforce({ ...base, showEveryone: true, inspectorDepartments: [], pending: [wait('p1a', 'kiran@lab.example', 'p1'), wait('p1b', 'hod@lab.example', 'p1')] });
+    expect(both.people.filter((p) => p.waiting.length).map((p) => p.person.id)).toEqual(['hod', 'kiran']);
+    expect(totals(both.people).waitingApprovals).toBe(1);
+    // Without showEveryone, a person with only a waiting approval still appears.
+    expect(buildWorkforce({ ...base, inspectorDepartments: [], pending: [wait('p1', 'kiran@lab.example')] }).people.map((p) => p.person.id)).toEqual(['asha', 'kiran']);
+  });
+
+  it('lists unknown lab RTMS emails as unmatched, but skips emails outside the lab domains', () => {
+    const view = buildWorkforce({
+      ...base,
+      inspectorDepartments: [],
+      labDomains: ['lab.example'],
+      activities: [act('x1', 'gone@lab.example', at(9)), act('x2', 'gone@lab.example', at(10)), act('x3', 'staff@vendor.example', at(9))],
+    });
+    expect(view.unmatched).toContainEqual({ raw: 'gone@lab.example', tests: 2, reason: 'no match', source: 'RTMS' });
+    expect(view.unmatched.some((u) => u.raw.includes('vendor'))).toBe(false);
   });
 });

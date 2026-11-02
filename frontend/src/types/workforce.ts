@@ -49,6 +49,42 @@ export interface Person {
   department: string;
 }
 
+/** Work recorded in LG's RTMS tables (iosense.md §2.3), credited to the person by email. */
+export type ActivityKind = 'planApproval' | 'resultApproval' | 'resultUpload' | 'planRequested' | 'planOperator' | 'resultRequested';
+
+/** One piece of RTMS work at a point in time: an approval given, results submitted, a plan raised… */
+export interface Activity {
+  /** Unique per person: `<kind>:<row id>`. */
+  id: string;
+  kind: ActivityKind;
+  /** When it happened (epoch ms). */
+  at: number;
+  /** Test plan or test item name, or the plan ID when the name is unknown. */
+  title: string;
+  planId?: string;
+  /** Approval stage, e.g. "R&D TL". */
+  stage?: string;
+  /** Approval status when it is not APPROVED, or a part name. */
+  detail?: string;
+  /** The person value exactly as stored (an email). */
+  who: string;
+}
+
+/** A test plan or result report waiting now at a stage where this person is an approver. */
+export interface PendingApproval {
+  /** Unique per approver: `<item>:<email>`. */
+  id: string;
+  /** The plan or report row (`plan:<row id>`), the same for every approver of its stage. */
+  item: string;
+  kind: 'plan' | 'result';
+  title: string;
+  planId?: string;
+  stage: string;
+  /** When it reached this stage, as far as the data shows (epoch ms). */
+  since: number | null;
+  who: string;
+}
+
 export interface PersonSummary {
   person: Person;
   /** Tests overlapping the range, newest first. */
@@ -61,21 +97,28 @@ export interface PersonSummary {
   totalHours: number;
   /** 0–100. */
   utilization: number;
+  /** RTMS work in the range, newest first. */
+  activities: Activity[];
+  activityCounts: Partial<Record<ActivityKind, number>>;
+  /** Approvals waiting on this person now (not limited to the range), oldest first. */
+  waiting: PendingApproval[];
 }
 
 export type UnmatchedReason = 'no match' | 'ambiguous' | 'blank' | 'alias target unknown';
 
-/** An inspector value from the test logs that could not be tied to exactly one person. */
+/** A person value (test-log inspector, or an RTMS email) that could not be tied to exactly one person. */
 export interface UnmatchedName {
   raw: string;
+  /** Items carrying this value: tests, or RTMS rows. */
   tests: number;
   reason: UnmatchedReason;
+  source: 'test logs' | 'RTMS';
 }
 
 export interface WorkforceView {
   range: Range;
   asOf: number;
-  /** Active people first, then idle members of the configured inspector departments. */
+  /** Grouped by department; within a department, people with work first. */
   people: PersonSummary[];
   unmatched: UnmatchedName[];
   notices: string[];

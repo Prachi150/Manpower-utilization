@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { toRtmsWork, type RawTableRow } from './rtms';
+
+// Made-up rows in the recorded getRows3 shape (iosense.md §2.3). ".example" domains only.
+const T = Date.parse('2026-10-28T06:00:00Z');
+const H = 3_600_000;
+const row = (id: string, data: Record<string, unknown>, createdAt: number | null = T): RawTableRow => ({
+  _id: id,
+  createdAt: createdAt == null ? null : new Date(createdAt).toISOString(),
+  data,
+});
+const stages = { 'Lab PIC': [{ email: 'Lab.Pic@lab.example', name: 'x' }], 'Product Incharge': [{ email: 'pi@lab.example', name: 'y' }, { email: 'pi2@lab.example', name: 'z' }] };
+
+describe('toRtmsWork', () => {
+  it('turns approvals, uploads, plans and result requests into dated work items, with plan names joined in', () => {
+    const { activities, skipped } = toRtmsWork({
+      testPlan: [row('tp1', { D0: 'LG_REL_X_1', D2: 'Door test plan', D4: 'Door gasket', D7: T - 48 * H, D20: 'op@lab.example', D21: 'req@lab.example', D14: 'None' })],
+      testPlanApproval: [
+        row('a1', { D0: 'LG_REL_X_1', D1: 'Lab PIC', D3: 'APPROVED', D4: 'lab.pic@lab.example' }, T - 24 * H),
+        row('a2', { D0: 'LG_REL_X_9', D1: 'R&D TL', D3: 'REJECTED', D4: 'tl@lab.example' }),
+      ],
+      resultPlan: [row('rp1', { D0: 'RES_1', D1: 'LG_REL_X_1', D4: String(T - 2 * H), D8: 'req@lab.example', D13: 'Door test plan', D6: '' })],
+      resultPlanApproval: [row('ra1', { D0: 'RES_1', D1: 'HOD', D3: 'APPROVED', D4: 'hod@lab.example' })],
+      resultUpload: [
+        row('ru1', { D0: 'ITEM_1', D1: 'LG_REL_X_1', D2: 'Salt spray', D29: 'tech@lab.example', D27: '' }),
+        row('ru2', { D0: 'ITEM_2', D2: 'No date', D29: 'tech@lab.example' }, null),
+      ],
+    });
+    const byId = Object.fromEntries(activities.map((a) => [a.id.split(':').slice(0, 2).join(':'), a]));
+    expect(byId['planApproval:a1']).toMatchObject({ title: 'Door test plan', planId: 'LG_REL_X_1', stage: 'Lab PIC', at: T - 24 * H, who: 'lab.pic@lab.example' });
+    expect(byId['planApproval:a2']).toMatchObject({ title: 'LG_REL_X_9', detail: 'REJECTED' });
+    expect(byId['resultApproval:ra1']).toMatchObject({ title: 'Door test plan', planId: 'LG_REL_X_1', stage: 'HOD' });
+    expect(byId['planRequested:tp1']).toMatchObject({ at: T - 48 * H, who: 'req@lab.example', detail: 'Door gasket' });
+    expect(byId['planOperator:tp1']).toMatchObject({ who: 'op@lab.example' });
+    expect(byId['resultRequested:rp1']).toMatchObject({ at: T - 2 * H, title: 'Door test plan' });
+    expect(byId['resultUpload:ru1']).toMatchObject({ at: T, title: 'Salt spray', planId: 'LG_REL_X_1' });
+    expect(skipped).toBe(1); // ru2 has no date at all
+  });
+
+  it("lists the current stage's approvers as waiting, matching stage labels in any case, since the last approval", () => {
+    const { pending } = toRtmsWork({
+      testPlan: [row('tp1', { D0: 'P1', D2: 'Plan one', D7: T - 72 * H, D13: 'Test Plan Under Approval : Product incharge', D14: 'Product incharge', D19: stages })],
+      testPlanApproval: [row('a1', { D0: 'P1', D1: 'Lab PIC', D3: 'APPROVED', D4: 'lab.pic@lab.example' }, T - 24 * H)],
+    });
+    expect(pending).toEqual([
+      { id: 'plan:tp1:pi@lab.example', item: 'plan:tp1', kind: 'plan', title: 'Plan one', planId: 'P1', stage: 'Product incharge', since: T - 24 * H, who: 'pi@lab.example' },
+      { id: 'plan:tp1:pi2@lab.example', item: 'plan:tp1', kind: 'plan', title: 'Plan one', planId: 'P1', stage: 'Product incharge', since: T - 24 * H, who: 'pi2@lab.example' },
+    ]);
+  });
+
+  it('nothing waits once the current stage is approved, the row is closed, or there is no stage; stages may arrive as a JSON string', () => {
+    const plan = (id: string, extra: Record<string, unknown>) => row(id, { D0: id, D2: id, D7: T, D14: 'Lab PIC', D19: JSON.stringify(stages), ...extra });
+    const { pending } = toRtmsWork({
+      testPlan: [plan('done', {}), plan('closed', { D13: 'Rejected' }), plan('nostage', { D14: '' }), plan('open', {})],
+      testPlanApproval: [row('a1', { D0: 'done', D1: 'lab pic', D3: 'APPROVED', D4: 'lab.pic@lab.example' })],
+      resultPlan: [row('r1', { D0: 'R1', D13: 'Report one', D4: T, D6: 'HOD', D7: { HOD: [{ email: 'hod@lab.example' }] } })],
+    });
+    expect(pending.map((p) => p.id)).toEqual(['plan:open:lab.pic@lab.example', 'result:r1:hod@lab.example']);
+    expect(pending[0].since).toBe(T); // no approval yet: since the plan was uploaded
+  });
+});

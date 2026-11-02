@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/components/PersonDialog.tsx"
+        ],
+        "createdAt": "2026-11-02T11:05:00.000Z",
+        "reason": "Claude triage: test-type toggle (from REPLICATE.md's task board) is white on indigo when selected, slate-700 on white otherwise; detector merges the two ternary branches"
+      }
+    ]
+  }
+}

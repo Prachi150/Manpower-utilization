@@ -1,5 +1,6 @@
 import type { PersonSummary, StatusDef } from '@/types/workforce';
 import { avatarColor, fmtHours, fmtPercent } from '@/lib/format';
+import OtherWork from './OtherWork';
 import TaskBreakdown from './TaskBreakdown';
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
 export default function InspectorCard({ summary, statuses, onSelect }: Props) {
   const { person } = summary;
   const pct = Math.min(100, summary.totalHours ? (summary.assignedHours / summary.totalHours) * 100 : 0);
+  const others = summary.activities.length + summary.waiting.length;
   const open = () => onSelect(summary);
   return (
     <div
@@ -18,7 +20,7 @@ export default function InspectorCard({ summary, statuses, onSelect }: Props) {
       tabIndex={0}
       onClick={open}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), open())}
-      aria-label={`Open ${person.name}'s task board`}
+      aria-label={`Open ${person.name}'s work list`}
       className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 cursor-pointer hover:border-indigo-300 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-indigo-400"
     >
       <div className="flex items-start justify-between gap-3">
@@ -40,21 +42,28 @@ export default function InspectorCard({ summary, statuses, onSelect }: Props) {
         </div>
       </div>
 
-      <div className="mt-4">
-        <div className="flex justify-between text-xs text-slate-500 mb-1">
-          <span>Hours with tests running</span>
-          <span className="tabular-nums">
-            {fmtHours(summary.assignedHours)} / {fmtHours(summary.totalHours)}
-          </span>
-        </div>
-        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-          <div className="h-full bg-blue-500 rounded-full" style={{ width: `${pct}%` }} />
-        </div>
-      </div>
+      {summary.tests.length > 0 ? (
+        <>
+          <div className="mt-4">
+            <div className="flex justify-between text-xs text-slate-500 mb-1">
+              <span>Hours with tests running</span>
+              <span className="tabular-nums">
+                {fmtHours(summary.assignedHours)} / {fmtHours(summary.totalHours)}
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-full bg-blue-500 rounded-full" style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+          <TaskBreakdown statuses={statuses} tests={summary.tests} />
+        </>
+      ) : (
+        <p className="mt-4 text-xs text-slate-500">No tests in this range</p>
+      )}
 
-      <TaskBreakdown statuses={statuses} tests={summary.tests} />
+      <OtherWork summary={summary} />
       <p className="mt-3 text-xs font-medium text-indigo-600">
-        View task board · {summary.tests.length} test{summary.tests.length === 1 ? '' : 's'} →
+        View all work · {summary.tests.length} test{summary.tests.length === 1 ? '' : 's'} · {others} other item{others === 1 ? '' : 's'} →
       </p>
     </div>
   );

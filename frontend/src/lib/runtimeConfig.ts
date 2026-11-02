@@ -14,7 +14,9 @@ export interface RuntimeConfig {
   /** A device's IOsense page; {devID} is replaced. Empty = no links. */
   chamberPageUrl: string;
   devices: Device[];
-  people: PeopleConfig & { inspectorDepartments: string[] };
+  people: PeopleConfig & { inspectorDepartments: string[]; showEveryone: boolean };
+  /** Credit RTMS work (approvals, result uploads, plans) and show approvals waiting on people. */
+  rtms: { enabled: boolean };
   /** Statuses to show (keys from lib/status.ts). */
   statuses: string[];
   utilization: { mode: 'coverage' };
@@ -50,7 +52,9 @@ export const DEFAULT_CONFIG: RuntimeConfig = {
     aliases: {},
     departments: {},
     inspectorDepartments: [],
+    showEveryone: true,
   },
+  rtms: { enabled: true },
   statuses: ['scheduled', 'inProgress', 'completed'],
   utilization: { mode: 'coverage' },
   taskBoard: { pageSize: 10 },
@@ -58,6 +62,7 @@ export const DEFAULT_CONFIG: RuntimeConfig = {
 
 const text = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? v.trim() : fallback);
 const list = (v: unknown, fallback: string[]) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : fallback);
+const flag = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 const record = (v: unknown): Record<string, string> =>
   v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'))
@@ -85,7 +90,9 @@ export function parseConfig(json: unknown): RuntimeConfig {
       aliases: record(p.aliases),
       departments: record(p.departments),
       inspectorDepartments: list(p.inspectorDepartments, []),
+      showEveryone: flag(p.showEveryone, d.people.showEveryone),
     },
+    rtms: { enabled: flag((j.rtms as { enabled?: unknown } | undefined)?.enabled, d.rtms.enabled) },
     statuses: list(j.statuses, d.statuses),
     utilization: { mode: 'coverage' },
     taskBoard: { pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : d.taskBoard.pageSize },

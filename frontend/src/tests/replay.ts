@@ -1,12 +1,12 @@
 import { expect, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COLUMNS, CONTACTS, NOW, testLogsPage } from './fixtures/iosense';
+import { COLUMNS, CONTACTS, NOW, tableRowsPage, testLogsPage } from './fixtures/iosense';
 
 /**
  * Stand-in for LG's IOsense API, which cannot be reached from here (adapted from the Chamber
  * Utilisation dashboard). It follows the recorded contract: SSO exchange, paged LGEC/testLogs,
- * contacts and their custom columns, open CORS, and the "Invalid Authorization Bearer" reply
+ * contacts and their custom columns, RTMS tables (getRows3), open CORS, and the "Invalid Authorization Bearer" reply
  * (HTTP 200) for an expired session. It answers with the made-up data in fixtures/iosense.ts.
  */
 export const API = 'http://10.102.120.46:3002';
@@ -21,6 +21,7 @@ export interface ReplayCall {
   body: unknown;
 }
 
+/** `fail`: device or RTMS table IDs that answer with HTTP 500. */
 export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) {
   const calls: ReplayCall[] = [];
   let expired = false;
@@ -47,6 +48,11 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
       const b = body as { devID: string; startTime: string; endTime: string };
       if (opts.fail?.includes(b.devID)) return reply({ success: false, errors: ['Internal server error'] }, 500);
       return reply({ success: true, data: testLogsPage(b, Number(logs[1]), Number(logs[2])) });
+    }
+    if (path === '/api/account/table/getRows3' && req.method() === 'PUT') {
+      const b = body as { devID: string; page: number; limit: number };
+      if (opts.fail?.includes(b.devID)) return reply({ success: false, errors: ['Internal server error'] }, 500);
+      return reply({ success: true, data: tableRowsPage(b) });
     }
     return route.fulfill({ status: 404, headers: cors, body: '{}' });
   });

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthRequiredError, signIn, signOut, takeSsoFromUrl } from '@/auth/session';
 import { loadRuntimeConfig } from '@/lib/runtimeConfig';
 import { loadWorkforce } from '@/services/workforceService';
@@ -20,6 +20,8 @@ export function useWorkforce(range: Range | null) {
   const [attempt, setAttempt] = useState(0);
   // Why the token in the address was refused; kept over the later "no session" error.
   const [ssoError, setSsoError] = useState<string | null>(null);
+  // Refresh re-reads the RTMS tables too; a new date range reuses them.
+  const refresh = useRef(false);
 
   // Settings first, so every call goes to this site's IOsense; then any token in the address, used once.
   useEffect(() => {
@@ -66,7 +68,9 @@ export function useWorkforce(range: Range | null) {
     const ac = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- request lifecycle state.
     setStatus('loading');
-    loadWorkforce({ start, end }, { asOf: Date.now(), signal: ac.signal })
+    const fresh = refresh.current;
+    refresh.current = false;
+    loadWorkforce({ start, end }, { asOf: Date.now(), signal: ac.signal, refresh: fresh })
       .then((v) => {
         if (ac.signal.aborted) return;
         setView(v);
@@ -85,7 +89,10 @@ export function useWorkforce(range: Range | null) {
   }, [ready, start, end, attempt]);
 
   /** Reloads from IOsense (Refresh, or after signing in). */
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const reload = useCallback(() => {
+    refresh.current = true;
+    setAttempt((n) => n + 1);
+  }, []);
 
   const leave = useCallback(() => {
     signOut();

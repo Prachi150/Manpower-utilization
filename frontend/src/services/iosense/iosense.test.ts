@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthRequiredError } from '@/auth/session';
 import { parseConfig, DEFAULT_CONFIG } from '@/lib/runtimeConfig';
 import { fetchTestLogs } from './testLogs';
+import { fetchTableRows } from './tables';
 import { departmentKey, toContactRecords } from './contacts';
 
 const store = new Map<string, string>();
@@ -51,6 +52,23 @@ describe('fetchTestLogs', () => {
   });
 });
 
+describe('fetchTableRows', () => {
+  it('reads an RTMS table with getRows3: page 1, then every remaining page of 200', async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (_url, init) => {
+      const { page } = JSON.parse(init!.body as string);
+      const rows = Array.from({ length: page < 3 ? 200 : 12 }, (_, i) => ({ _id: `${page}-${i}`, data: {} }));
+      return json({ success: true, data: { totalCount: 412, rows } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const rows = await fetchTableRows('Test_Plan_Approval');
+    expect(rows).toHaveLength(412);
+    expect(fetchMock.mock.calls.every((c) => c[0] === 'http://10.102.120.46:3002/api/account/table/getRows3' && c[1]!.method === 'PUT')).toBe(true);
+    expect(fetchMock.mock.calls.map((c) => JSON.parse(c[1]!.body as string))).toEqual(
+      [1, 2, 3].map((page) => ({ devID: 'Test_Plan_Approval', limit: 200, page, rawData: true, exactMatch: false })),
+    );
+  });
+});
+
 describe('contacts', () => {
   it('finds the Department column by name and keeps only the fields the dashboard uses', () => {
     const key = departmentKey([{ columnName: 'Region', columnKey: 'custom_region_1' }, { columnName: ' Department ', columnKey: 'custom_department_x' }]);
@@ -72,6 +90,9 @@ describe('dashboard-config.json', () => {
     expect(cfg.people.aliases).toEqual({ Neha: 'c2' });
     expect(cfg.people.includeEmailDomains).toEqual(['lge.com', 'lgepartner.com']);
     expect(cfg.taskBoard.pageSize).toBe(10);
+    expect(cfg.people.showEveryone).toBe(true);
+    expect(cfg.rtms.enabled).toBe(true);
+    expect(parseConfig({ people: { showEveryone: false }, rtms: { enabled: 'no' } })).toMatchObject({ people: { showEveryone: false }, rtms: { enabled: true } });
   });
 });
 

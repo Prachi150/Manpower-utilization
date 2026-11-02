@@ -3,14 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import DateRangePicker, { type DateRange } from './DateRangePicker';
 import { DepartmentFilter, PeopleFilter, matchesSearch } from './Filters';
 import InspectorCard from './InspectorCard';
-import InspectorTaskBoard from './InspectorTaskBoard';
 import KPISection from './KPISection';
 import { DataNotices, UnmatchedNames } from './Notices';
+import PersonDialog from './PersonDialog';
 import SignInNotice from './SignInNotice';
 import { useWorkforce } from '@/hooks/useWorkforce';
 import { fmtTime, rangeLabel } from '@/lib/format';
 import { runtimeConfig } from '@/lib/runtimeConfig';
-import { totals } from '@/lib/workforce';
+import { hasWork, totals } from '@/lib/workforce';
 import type { PersonSummary } from '@/types/workforce';
 
 const today = (): DateRange => {
@@ -42,6 +42,7 @@ export default function ManpowerDashboard() {
   const [search, setSearch] = useState('');
   const [personIds, setPersonIds] = useState<string[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
+  const [onlyWithWork, setOnlyWithWork] = useState(false);
   const [selected, setSelected] = useState<PersonSummary | null>(null);
   const closeBoard = useCallback(() => setSelected(null), []);
 
@@ -50,15 +51,23 @@ export default function ManpowerDashboard() {
     return all.filter(
       (s) =>
         (!departments.length || departments.includes(s.person.department)) &&
+        (!onlyWithWork || hasWork(s) || s.waiting.length > 0) &&
         (personIds.length ? personIds.includes(s.person.id) : matchesSearch(s.person, search)),
     );
-  }, [view, departments, personIds, search]);
+  }, [view, departments, onlyWithWork, personIds, search]);
+  // People arrive sorted by department; one section per department.
+  const groups = useMemo(() => {
+    const map = new Map<string, PersonSummary[]>();
+    for (const s of people) map.set(s.person.department, [...(map.get(s.person.department) ?? []), s]);
+    return [...map.entries()];
+  }, [people]);
   const kpi = totals(people);
-  const filtered = !!(search || personIds.length || departments.length);
+  const filtered = !!(search || personIds.length || departments.length || onlyWithWork);
   const clearFilters = () => {
     setSearch('');
     setPersonIds([]);
     setDepartments([]);
+    setOnlyWithWork(false);
   };
   const cfg = runtimeConfig();
 
@@ -115,7 +124,11 @@ export default function ManpowerDashboard() {
             <>
               <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
                 <PeopleFilter people={view.people.map((p) => p.person)} search={search} onSearch={setSearch} selected={personIds} onSelect={setPersonIds} />
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 cursor-pointer">
+                    <input type="checkbox" checked={onlyWithWork} onChange={(e) => setOnlyWithWork(e.target.checked)} className="accent-indigo-600 w-4 h-4" />
+                    Only people with work
+                  </label>
                   <DateRangePicker value={range} onChange={setRange} />
                   <DepartmentFilter departments={view.departments} selected={departments} onChange={setDepartments} />
                 </div>
@@ -132,26 +145,38 @@ export default function ManpowerDashboard() {
               <DataNotices notices={view.notices} />
               <UnmatchedNames names={view.unmatched} />
 
-              <KPISection total={kpi.totalInspectors} active={kpi.activeInspectors} avgUtil={Math.round(kpi.averageUtilization)} />
+              <KPISection total={kpi.totalPeople} active={kpi.activePeople} waiting={kpi.waitingApprovals} avgUtil={Math.round(kpi.averageUtilization)} />
 
-              <div className="mt-5">
+              <div className="mt-4">
                 {people.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
                     {filtered ? (
                       <>
-                        No inspectors match these filters.{' '}
+                        No one matches these filters.{' '}
                         <button onClick={clearFilters} className="font-medium text-indigo-600 hover:underline">
                           Clear filters
                         </button>
                       </>
                     ) : (
-                      'No tests in this date range. Pick another range.'
+                      'No people in the IOsense contact list match the lab settings.'
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {people.map((s) => (
-                      <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
+                  <div className="space-y-6">
+                    {groups.map(([dept, members]) => (
+                      <section key={dept} aria-label={`Department ${dept}`}>
+                        <h2 className="mb-3 flex items-baseline gap-2 text-sm font-semibold text-slate-800">
+                          {dept}
+                          <span className="text-xs font-normal text-slate-500">
+                            {members.length} {members.length === 1 ? 'person' : 'people'} · {members.filter(hasWork).length} active
+                          </span>
+                        </h2>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {members.map((s) => (
+                            <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
+                          ))}
+                        </div>
+                      </section>
                     ))}
                   </div>
                 )}
@@ -162,12 +187,13 @@ export default function ManpowerDashboard() {
       </div>
 
       {selected && view && range && (
-        <InspectorTaskBoard
+        <PersonDialog
           key={`${selected.person.id}|${view.asOf}`}
           summary={view.people.find((p) => p.person.id === selected.person.id) ?? selected}
           statuses={view.statuses}
           rangeLabel={rangeLabel(range)}
           pageSize={cfg.taskBoard.pageSize}
+          asOf={view.asOf}
           onClose={closeBoard}
         />
       )}

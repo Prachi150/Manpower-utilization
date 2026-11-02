@@ -19,7 +19,7 @@ export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef
             <div key={s.key} className="py-1.5">
               <div className="w-full flex items-center justify-between text-xs text-slate-700">
                 <span className="flex items-center gap-2">
-                  {/* Only the chevron expands, so the rest of the row can open the card's board */}
+                  {/* Only the chevron expands, so the rest of the row can open the person's popup */}
                   <button
                     type="button"
                     disabled={!list.length}
@@ -56,7 +56,7 @@ export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef
                       <span className="ml-auto shrink-0 text-[11px] text-slate-400">{t.deviceName}</span>
                     </li>
                   ))}
-                  {list.length > PREVIEW && <li className="text-[11px] text-slate-500">+{list.length - PREVIEW} more on the task board</li>}
+                  {list.length > PREVIEW && <li className="text-[11px] text-slate-500">+{list.length - PREVIEW} more in their work list</li>}
                 </ul>
               )}
             </div>

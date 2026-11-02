@@ -5,8 +5,8 @@ The dashboard is a folder of static web files. A small web server inside LG send
 ```
 LG user's browser ── loads the page ──▶ dashboard server, port 8425         (this package)
         │
-        └────────── reads test logs ──▶ IOsense API, http://10.102.120.46:3002   (read-only)
-                    and contacts
+        └────────── reads test logs, ──▶ IOsense API, http://10.102.120.46:3002   (read-only)
+                    contacts and RTMS tables
 ```
 
 The server stores no data, passwords or tokens, and never connects to IOsense itself. It is installed the same way as the Chamber Utilisation dashboard (port 8424) and can run on the same machine.
@@ -75,7 +75,7 @@ http://<server>:8425/#sso=<SSO token>
 1. In IOsense, go to **Profile → Generate Token** and copy the **SSO token**.
 2. Open the address above with the token at the end. Adding it to the address of an already open dashboard tab works too.
 
-After sign-in, the page shows the green **IOsense live** badge and one card per person with tests in the selected range (Today by default). The dashboard removes the token from the address bar straight away.
+After sign-in, the page shows the green **IOsense live** badge and one card per lab member, grouped by department, for the selected range (Today by default). The first load also reads the RTMS tables whole, so it takes longer than later date changes. The dashboard removes the token from the address bar straight away.
 
 - **Links from IOsense** should use this form, so users coming from IOsense are signed in directly.
 - **`?sso=<SSO token>` also works**, but prefer `#sso=`: the part after `#` is never sent to a web server, so it can't end up in a server log.
@@ -87,10 +87,11 @@ After sign-in, the page shows the green **IOsense live** badge and one card per 
 
 | Figure | Definition |
 |---|---|
-| **Active Inspectors** | People tied to at least one test that overlaps the selected range. |
-| **Total Inspectors** | Active inspectors, plus members of the departments listed in `people.inspectorDepartments` who have no tests in the range. |
-| **Utilization** ("time with tests running") | Hours in the range during which the person has at least one test running, divided by the range's hours (24 per day). Parallel tests count once, so it never exceeds 100%. A test's length is chamber time, not the person's working time. |
-| **Average Utilization** | The mean over active inspectors. |
+| **Total People** | Everyone in the lab list (contacts with an email in `people.includeEmailDomains`), after the page's filters. |
+| **Active People** | People with a test overlapping the range, or RTMS work in the range: an approval given, results uploaded, a plan requested or operated, a result report requested. |
+| **Waiting Approvals** | Test plans and result reports sitting now at a stage where someone must approve. Each counts once, however many approvers the stage has. Not limited to the range. |
+| **Utilization** ("time with tests running") | Hours in the range during which the person has at least one test running, divided by the range's hours (24 per day). Parallel tests count once, so it never exceeds 100%. A test's length is chamber time, not the person's working time. Approvals and uploads are shown as counts and add no hours. |
+| **Average Utilization** | The mean over people with tests in the range. |
 | **Statuses** | Scheduled (starts after now), In Progress (running now), Completed (stored as Completed, or its end date has passed), as on LG's chamber pages. |
 
 ## Settings (no rebuild needed)
@@ -101,22 +102,24 @@ The settings are in `site/dashboard-config.json`. To change a setting, edit the 
 |---|---|
 | `iosenseApiUrl` | The IOsense API address, as users' browsers reach it. |
 | `iosenseOrganisation` | The IOsense web address. It is sent as the `organisation` header, and the **Open IOsense** link points to it. |
-| `chamberPageUrl` | A device's IOsense page; `{devID}` becomes its device ID. Each test on a task board links to it. Set it to `""` to hide the links. |
+| `chamberPageUrl` | A device's IOsense page; `{devID}` becomes its device ID. Each test in a person's popup links to it. Set it to `""` to hide the links. |
 | `devices` | The devices whose test logs are read, with their display names: the 12 chambers and `Non_Chamber_Tests` (bench tests). If one doesn't answer, the page names it in a notice and shows the rest. |
 | `people.includeEmailDomains` | Only contacts with an email in these domains are people on the dashboard (default `lge.com`, `lgepartner.com`), which leaves out Faclon staff and test accounts. |
 | `people.excludeContactIds` | Contact IDs to leave out anyway, e.g. a test account with an LG address. |
 | `people.aliases` | Fixes for **Unmatched names**: `"<name as typed in the test log>": "<contact ID>"`. See below. |
 | `people.departments` | Department overrides: `"<contact ID>": "<department>"`. Otherwise the IOsense contact's Department is used, then its job title, then "Not set". |
-| `people.inspectorDepartments` | Departments whose members count in **Total Inspectors** even with no tests in the range, e.g. `["QA Lab", "Engineer"]`. Empty by default, so only people with tests are counted. |
-| `statuses` | Statuses shown on cards and task boards: `scheduled`, `inProgress`, `completed`. Not Started, Downtime and Cancelled have no source in IOsense yet; they need a code change before they can be listed here. |
+| `people.showEveryone` | `true` (default): every lab member has a card, even with nothing in the range. `false`: only people with work, plus `people.inspectorDepartments`. The page's **Only people with work** box does the same for one viewer. |
+| `people.inspectorDepartments` | Only with `showEveryone: false`: departments whose members are shown even with no work in the range, e.g. `["QA Lab", "Engineer"]`. |
+| `rtms.enabled` | `true` (default): read the RTMS tables (Test_Plan, Test_Plan_Approval, Result_Plan, Result_Plan_Approval, Result_Upload) for approvals, uploads, plans and what waits on whom. `false`: tests only. |
+| `statuses` | Statuses shown on cards and in the person popup: `scheduled`, `inProgress`, `completed`. Not Started, Downtime and Cancelled have no source in IOsense yet; they need a code change before they can be listed here. |
 | `taskBoard.pageSize` | Tests shown per status column before **Show more** (default 10). |
 
 ### Fixing unmatched names
 
-Inspectors are typed by hand in LG's test form, so a value may not match any IOsense contact, or may match more than one (for example a first name two people share). The dashboard never guesses: such tests are on no card, and the **Unmatched names** notice lists each value with its test count.
+Inspectors are typed by hand in LG's test form, so a value may not match any IOsense contact, or may match more than one (for example a first name two people share). The dashboard never guesses: such tests are on no card, and the **Unmatched names** notice lists each value with where it comes from and its count. RTMS tables name people by email; an LG email that matches no contact is listed too (source "RTMS"), and emails outside `includeEmailDomains` are skipped.
 
 To fix one:
-1. Find the person's **contact ID**. It is shown under their name on their task board, or in IOsense's contact list.
+1. Find the person's **contact ID**. Click their card: it is shown next to their department at the top of the popup. It is also in IOsense's contact list.
 2. Add the value, exactly as listed, to `people.aliases`:
    ```json
    "people": {
@@ -172,6 +175,8 @@ Users see the new version the next time they reload the page.
 | "SSO token was not accepted" | The token in the address has already been used or has expired. Generate a new one. |
 | "Your IOsense session has expired" | Generate a new SSO token and open the dashboard with it at the end of the address (`#sso=<token>`). |
 | "Chamber … could not be loaded" or "Bench tests could not be loaded" | IOsense didn't answer for that device. The other devices still show. Press **Refresh** to try again. |
+| "RTMS table … could not be loaded" | That table's approvals or uploads are missing; tests and the other tables still show. Press **Refresh** to read the tables again. |
+| The first load is slow | The RTMS tables have no date filter and are read whole once per sign-in (about 5,400 rows). Changing the date range afterwards reuses them; **Refresh** reads them again. Set `rtms.enabled` to `false` to check whether they are the cause. |
 | A person is missing | Their tests may be under **Unmatched names** (add an alias), their email may be outside `people.includeEmailDomains`, or they have no tests in the range and their department isn't in `people.inspectorDepartments`. |
 | The old version still shows after an update | Reload with Ctrl+F5. |
 
@@ -185,6 +190,7 @@ All calls are read-only. The dashboard never writes to IOsense.
 | `GET /api/account/contact` | The contact list: people, emails and departments |
 | `GET /api/account/contact/customColumns` | Finds the Department column |
 | `PUT /api/account/LGEC/testLogs/{page}/{limit}` | Each device's test logs for the selected range |
+| `PUT /api/account/table/getRows3` | The RTMS tables (plans, approvals, result reports, uploads), read whole, 200 rows per call |
 
 ## Installing from git instead
 

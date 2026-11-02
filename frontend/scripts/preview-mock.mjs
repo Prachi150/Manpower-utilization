@@ -4,12 +4,13 @@
  *
  * Serves the built dashboard (out/) together with a stand-in IOsense API on the same address, so
  * the dashboard can be tried outside LG's network. The API follows the recorded contract
- * (iosense.md §2): SSO exchange, contacts + custom columns, paged LGEC/testLogs, and the
+ * (iosense.md §2): SSO exchange, contacts + custom columns, paged LGEC/testLogs, RTMS tables
+ * (table/getRows3), and the
  * "Invalid Authorization Bearer" reply. Every person, email and test is made up (".example"
  * domains); tests are generated around today, so every date range has data.
  *
  *   npm run build && npm run preview          # port 7550
- *   PORT=7551 FAIL_DEVICES=Non_Chamber_Tests node scripts/preview-mock.mjs
+ *   PORT=7551 FAIL_DEVICES=Non_Chamber_Tests,Result_Upload node scripts/preview-mock.mjs
  *
  * Open  <address>/#sso=demo   (any token works except "bad", which IOsense would refuse).
  */
@@ -62,8 +63,8 @@ const CONTACTS = [
   person('p-sunil', 'Sunil  Mehta ', ' ', ['sunil.mehta@lab.example'], null, { jobTitle: 'Team Leader' }),
   person('p-priya', 'Priya Nair', ' ', ['priya.nair@lab.example'], '⁠TL Lab'),
   person('p-arjun', 'Arjun Rao', ' ', ['arjun.rao@lab.example'], 'REF R&D'),
-  person('p-vikram', 'Vikram Singh', ' ', ['vikram.singh@lab.example'], 'QA Lab'), // no tests: idle
-  person('p-deepa', 'Deepa Shah', ' ', ['deepa.shah@lab.example'], 'HOD'), // no tests, not an inspector department
+  person('p-vikram', 'Vikram Singh', ' ', ['vikram.singh@lab.example'], 'QA Lab'), // no tests: RTMS operator and uploader only
+  person('p-deepa', 'Deepa Shah', ' ', ['deepa.shah@lab.example'], 'HOD'), // no tests: approves plans and reports (RTMS only)
   person('p-vendor', 'Test Account', ' ', ['test.account@vendor.example'], 'Admin'), // not lab staff
 ];
 const COLUMNS = [{ columnName: 'Department', columnKey: DEPT_KEY, options: { choices: ['QA Lab', '⁠TL Lab', 'Engineer', 'HOD', 'REF R&D'] } }];
@@ -128,6 +129,52 @@ for (const insp of INSPECTORS) {
 }
 LOGS.sort((a, b) => Date.parse(a.startDateTime) - Date.parse(b.startDateTime));
 
+// RTMS tables (getRows3 shape): plans with approval stages, approvals, result reports and uploads over the last 60 days.
+const mail = (id) => CONTACTS.find((c) => c._id === id).emails[0].toLowerCase();
+const STAGES = [['Lab PIC', ['p-kiran', 'p-asha']], ['Product Incharge', ['p-deepa']], ['R&D TL', ['p-arjun']]];
+const REQUESTERS = ['p-ravi', 'p-meera', 'p-sunil', 'p-priya'];
+const OPERATORS = ['p-neha-g', 'p-kiran', 'p-vikram', 'p-asha'];
+const UPLOADERS = ['p-neha-r', 'p-kiran', 'p-priya', 'p-vikram'];
+const tableRow = (devID, id, at, data) => ({ _id: id, devID, isUploadedFromExcel: false, createdAt: iso(at), data, __v: 0 });
+const TABLES = { Test_Plan: [], Test_Plan_Approval: [], Result_Plan: [], Result_Plan_Approval: [], Result_Upload: [] };
+for (let i = 1; i <= 45; i++) {
+  const planId = `LG_REL_PREVIEW_P${i}`;
+  const uploaded = today - Math.floor(rand() * 60) * DAY + (9 + Math.floor(rand() * 8)) * H;
+  const [part] = pick(PARTS);
+  const name = `${part} – ${pick(['reliability', 'endurance', 'change point', 'new supplier'])} plan`;
+  // How far through its stages the plan is: 0..3 approved (3 = fully approved).
+  const done = Math.min(3, Math.floor(rand() * 4.5));
+  let at = uploaded;
+  for (let s = 0; s < done; s++) {
+    at += (2 + rand() * 40) * H;
+    if (at > Date.now()) break;
+    TABLES.Test_Plan_Approval.push(tableRow('Test_Plan_Approval', `pa-${i}-${s}`, at, { D0: planId, D1: STAGES[s][0], D2: '', D3: 'APPROVED', D4: mail(pick(STAGES[s][1])), D5: `${String(s + 1).padStart(3, '0')}-x` }));
+  }
+  const current = done < 3 ? STAGES[done][0] : 'None';
+  TABLES.Test_Plan.push(tableRow('Test_Plan', `tp-${i}`, uploaded, {
+    D0: planId, D2: name, D4: part, D7: uploaded,
+    D13: done < 3 ? `Test Plan Under Approval : ${current}` : 'Test Plan Approved', D14: current,
+    D19: Object.fromEntries(STAGES.map(([label, ids]) => [label, ids.map((id) => ({ email: mail(id), name: 'x' }))])),
+    D20: mail(pick(OPERATORS)), D21: mail(pick(REQUESTERS)), D22: [],
+  }));
+  if (done === 3) {
+    // Approved plans get result uploads, and some a result report waiting at HOD.
+    for (let u = 0; u < 1 + Math.floor(rand() * 3); u++) {
+      const t = at + (6 + rand() * 72) * H;
+      if (t < Date.now()) TABLES.Result_Upload.push(tableRow('Result_Upload', `ru-${i}-${u}`, t, { D0: `${planId}_${u + 1}`, D1: planId, D2: pick([...SHORT, ...DAYLONG]), D3: 'IEC 60068', D29: mail(pick(UPLOADERS)) }));
+    }
+    const asked = at + (24 + rand() * 96) * H;
+    if (asked < Date.now()) {
+      const approved = rand() < 0.5;
+      TABLES.Result_Plan.push(tableRow('Result_Plan', `rp-${i}`, asked, {
+        D0: `RES_PREVIEW_${i}`, D1: planId, D4: asked, D6: approved ? 'None' : 'HOD', D7: { HOD: [{ email: mail('p-deepa'), name: 'x' }] },
+        D8: mail(pick(REQUESTERS)), D10: part, D13: name,
+      }));
+      if (approved) TABLES.Result_Plan_Approval.push(tableRow('Result_Plan_Approval', `rpa-${i}`, Math.min(Date.now(), asked + 20 * H), { D0: `RES_PREVIEW_${i}`, D1: 'HOD', D2: '', D3: 'APPROVED', D4: mail('p-deepa') }));
+    }
+  }
+}
+
 /* ------------------------------------------------------------------ server */
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.png': 'image/png' };
@@ -164,6 +211,13 @@ async function api(req, res, path) {
     const [page, limit] = [Number(logs[1]), Number(logs[2])];
     return send(res, 200, { success: true, data: { totalCount: rows.length, data: rows.slice((page - 1) * limit, page * limit) } });
   }
+  if (path === '/api/account/table/getRows3' && req.method === 'PUT') {
+    const b = (await readBody(req)) ?? {};
+    if (failing.has(b.devID)) return send(res, 500, { success: false, errors: ['Internal server error'] });
+    const rows = TABLES[b.devID] ?? [];
+    const [page, limit] = [Number(b.page) || 1, Number(b.limit) || 25];
+    return send(res, 200, { success: true, data: { totalCount: rows.length, rows: rows.slice((page - 1) * limit, page * limit) } });
+  }
   console.warn(`Refused ${req.method} ${path} – not a read the dashboard should make`);
   return send(res, 405, { success: false, errors: [`${req.method} ${path} is not part of the dashboard's read-only contract`] });
 }
@@ -188,7 +242,7 @@ createServer(async (req, res) => {
   res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
   createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }).listen(port, '0.0.0.0', () => {
-  console.log(`Manpower Visibility PREVIEW (made-up data) on port ${port}: ${LOGS.length} tests, ${CONTACTS.length} contacts`);
+  console.log(`Manpower Visibility PREVIEW (made-up data) on port ${port}: ${LOGS.length} tests, ${CONTACTS.length} contacts, ${Object.values(TABLES).flat().length} RTMS rows`);
   console.log(`  open http://localhost:${port}/#sso=demo`);
-  if (failing.size) console.log(`  failing devices: ${[...failing].join(', ')}`);
+  if (failing.size) console.log(`  failing devices/tables: ${[...failing].join(', ')}`);
 });

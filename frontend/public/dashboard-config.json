@@ -22,8 +22,10 @@
     "excludeContactIds": [],
     "aliases": {},
     "departments": {},
-    "inspectorDepartments": []
+    "inspectorDepartments": [],
+    "showEveryone": true
   },
+  "rtms": { "enabled": true },
   "statuses": ["scheduled", "inProgress", "completed"],
   "utilization": { "mode": "coverage" },
   "taskBoard": { "pageSize": 10 }
