@@ -87,7 +87,7 @@ After sign-in, the page shows the green **IOsense live** badge and one card per 
 
 | Figure | Definition |
 |---|---|
-| **Total People** | Everyone in the lab list (contacts with an email in `people.includeEmailDomains`), after the page's filters. |
+| **Total People** | Every IOsense contact except Faclon / IOsense staff (`people.excludeEmailDomains`) and `people.excludeContactIds`, with duplicate records of one person merged, after the page's filters. The card says how the count was reached, e.g. "116 people from 128 contacts · −10 excluded domains · −2 duplicates". |
 | **Active People** | People with a test overlapping the range, or RTMS work in the range: an approval given, results uploaded, a plan requested or operated, a result report requested. |
 | **Waiting Approvals** | Test plans and result reports sitting now at a stage where someone must approve. Each counts once, however many approvers the stage has. Not limited to the range. |
 | **Utilization** ("time with tests running") | Hours in the range during which the person has at least one test running, divided by the range's hours (24 per day). Parallel tests count once, so it never exceeds 100%. A test's length is chamber time, not the person's working time. Approvals and uploads are shown as counts and add no hours. |
@@ -104,7 +104,8 @@ The settings are in `site/dashboard-config.json`. To change a setting, edit the 
 | `iosenseOrganisation` | The IOsense web address. It is sent as the `organisation` header, and the **Open IOsense** link points to it. |
 | `chamberPageUrl` | A device's IOsense page; `{devID}` becomes its device ID. Each test in a person's popup links to it. Set it to `""` to hide the links. |
 | `devices` | The devices whose test logs are read, with their display names: the 12 chambers and `Non_Chamber_Tests` (bench tests). If one doesn't answer, the page names it in a notice and shows the rest. |
-| `people.includeEmailDomains` | Only contacts with an email in these domains are people on the dashboard (default `lge.com`, `lgepartner.com`), which leaves out Faclon staff and test accounts. |
+| `people.excludeEmailDomains` | Contacts whose emails are all in these domains are left out (default `faclon.com`, `iosense.io`: Faclon staff). Add a domain here to leave out another company. |
+| `people.includeEmailDomains` | Optional allow-list. Empty by default (everyone else is kept, including contacts without email). If set, e.g. `["lge.com", "lgepartner.com"]`, only contacts with an email in these domains are kept. |
 | `people.excludeContactIds` | Contact IDs to leave out anyway, e.g. a test account with an LG address. |
 | `people.aliases` | Fixes for **Unmatched names**: `"<name as typed in the test log>": "<contact ID>"`. See below. |
 | `people.departments` | Department overrides: `"<contact ID>": "<department>"`. Otherwise the IOsense contact's Department is used, then its job title, then "Not set". |
@@ -177,7 +178,7 @@ Users see the new version the next time they reload the page.
 | "Chamber … could not be loaded" or "Bench tests could not be loaded" | IOsense didn't answer for that device. The other devices still show. Press **Refresh** to try again. |
 | "RTMS table … could not be loaded" | That table's approvals or uploads are missing; tests and the other tables still show. Press **Refresh** to read the tables again. |
 | The first load is slow | The RTMS tables have no date filter and are read whole once per sign-in (about 5,400 rows). Changing the date range afterwards reuses them; **Refresh** reads them again. Set `rtms.enabled` to `false` to check whether they are the cause. |
-| A person is missing | Their tests may be under **Unmatched names** (add an alias), their email may be outside `people.includeEmailDomains`, or they have no tests in the range and their department isn't in `people.inspectorDepartments`. |
+| A person is missing | Their tests may be under **Unmatched names** (add an alias), their contact may be in `people.excludeEmailDomains` or `excludeContactIds` (or outside `includeEmailDomains` if you set it), they may share an email with another record and be merged into it, or they have no tests in the range and their department isn't in `people.inspectorDepartments`. |
 | The old version still shows after an update | Reload with Ctrl+F5. |
 
 ## What the dashboard calls in IOsense

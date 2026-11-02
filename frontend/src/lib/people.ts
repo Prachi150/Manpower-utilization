@@ -14,8 +14,10 @@ export interface ContactRecord {
 }
 
 export interface PeopleConfig {
-  /** Keep contacts with an email in one of these domains. Empty = no domain filter. */
+  /** Keep only contacts with an email in one of these domains. Empty = no allow-list (contacts without email stay). */
   includeEmailDomains: string[];
+  /** Leave out contacts whose emails are all in these domains (e.g. Faclon staff). */
+  excludeEmailDomains?: string[];
   excludeContactIds: string[];
   /** Raw inspector value → contact ID, maintained by LG for values that match no one. */
   aliases: Record<string, string>;
@@ -31,17 +33,50 @@ export function initialsOf(name: string): string {
   return letters.toUpperCase();
 }
 
+const domainList = (list: readonly string[] | undefined) => (list ?? []).map((d) => norm(d).replace(/^@/, '')).filter(Boolean);
+const inDomain = (email: string, domains: readonly string[]) => domains.some((d) => email.endsWith('@' + d));
+
+export type LeftOutReason = 'excluded contact' | 'excluded domain' | 'outside included domains';
+
+/** Why a contact is not a person on the dashboard, or null when it is kept. Emails must be normalised. */
+function leftOut(c: { id: string; emails: string[] }, cfg: PeopleConfig): LeftOutReason | null {
+  if (cfg.excludeContactIds.map(clean).includes(c.id)) return 'excluded contact';
+  const excluded = domainList(cfg.excludeEmailDomains);
+  if (excluded.length && c.emails.length && c.emails.every((e) => inDomain(e, excluded))) return 'excluded domain';
+  const included = domainList(cfg.includeEmailDomains);
+  if (included.length && !c.emails.some((e) => inDomain(e, included))) return 'outside included domains';
+  return null;
+}
+
+const normalised = (contacts: readonly ContactRecord[]) => contacts.map((c) => ({ ...c, emails: [...new Set(c.emails.map(norm).filter(Boolean))] }));
+
+/** Contacts → people counts, so the page can say why the contact list and the people shown differ. */
+export interface ContactStats {
+  contacts: number;
+  people: number;
+  leftOut: Partial<Record<LeftOutReason, number>>;
+  /** Records folded into another record of the same person (shared email). */
+  merged: number;
+}
+
+export function contactStats(contacts: readonly ContactRecord[], cfg: PeopleConfig, people: readonly Person[]): ContactStats {
+  const leftOutCounts: ContactStats['leftOut'] = {};
+  let kept = 0;
+  for (const c of normalised(contacts)) {
+    const why = leftOut(c, cfg);
+    if (why) leftOutCounts[why] = (leftOutCounts[why] ?? 0) + 1;
+    else kept++;
+  }
+  return { contacts: contacts.length, people: people.length, leftOut: leftOutCounts, merged: kept - people.length };
+}
+
 /**
- * Contacts → people: keep lab staff (email domain, exclusions), then merge contacts that share
- * any email. The record with a Department (else the older one) gives the name and department.
+ * Contacts → people: leave out excluded contacts and domains (e.g. Faclon staff), then merge contacts
+ * that share any email. The record with a Department (else the older one) gives the name and department.
+ * Contacts without an email are kept unless an allow-list of domains is set.
  */
 export function buildPeople(contacts: readonly ContactRecord[], cfg: PeopleConfig): Person[] {
-  const domains = cfg.includeEmailDomains.map((d) => norm(d).replace(/^@/, ''));
-  const excluded = new Set(cfg.excludeContactIds.map(clean));
-  const kept = contacts
-    .map((c) => ({ ...c, emails: [...new Set(c.emails.map(norm).filter(Boolean))] }))
-    .filter((c) => !excluded.has(c.id))
-    .filter((c) => !domains.length || c.emails.some((e) => domains.some((d) => e.endsWith('@' + d))));
+  const kept = normalised(contacts).filter((c) => !leftOut(c, cfg));
 
   // Union-find over contacts sharing an email (merges chains such as A–B, B–C into one person).
   const parent = kept.map((_, i) => i);

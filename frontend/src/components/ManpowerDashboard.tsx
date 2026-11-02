@@ -11,6 +11,7 @@ import { useWorkforce } from '@/hooks/useWorkforce';
 import { fmtTime, rangeLabel } from '@/lib/format';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { hasWork, totals } from '@/lib/workforce';
+import type { ContactStats } from '@/lib/people';
 import type { PersonSummary } from '@/types/workforce';
 
 const today = (): DateRange => {
@@ -20,6 +21,20 @@ const today = (): DateRange => {
   end.setHours(23, 59, 59, 999);
   return { start, end, presetLabel: 'Today', periodicity: 'Hourly' };
 };
+
+/** "of 128 contacts · −10 Faclon/IOsense · −2 duplicates": why the contact list and the people shown differ. */
+function contactsHint(s: ContactStats | undefined): string | undefined {
+  if (!s) return undefined;
+  const parts = [
+    [s.leftOut['excluded domain'], 'excluded domains'],
+    [s.leftOut['outside included domains'], 'outside included domains'],
+    [s.leftOut['excluded contact'], 'excluded contacts'],
+    [s.merged, s.merged === 1 ? 'duplicate' : 'duplicates'],
+  ]
+    .filter(([n]) => n)
+    .map(([n, label]) => `−${n} ${label}`);
+  return [`${s.people} people from ${s.contacts} contacts`, ...parts].join(' · ');
+}
 
 const SIDEBAR = [
   'M3 12l9-9 9 9M5 10v10h14V10',
@@ -145,7 +160,7 @@ export default function ManpowerDashboard() {
               <DataNotices notices={view.notices} />
               <UnmatchedNames names={view.unmatched} />
 
-              <KPISection total={kpi.totalPeople} active={kpi.activePeople} waiting={kpi.waitingApprovals} avgUtil={Math.round(kpi.averageUtilization)} />
+              <KPISection total={kpi.totalPeople} totalHint={contactsHint(view.contactStats)} active={kpi.activePeople} waiting={kpi.waitingApprovals} avgUtil={Math.round(kpi.averageUtilization)} />
 
               <div className="mt-4">
                 {people.length === 0 ? (

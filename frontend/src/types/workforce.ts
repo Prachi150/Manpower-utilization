@@ -126,4 +126,6 @@ export interface WorkforceView {
   departments: string[];
   /** Statuses shown on cards and the board, in lifecycle order. */
   statuses: StatusDef[];
+  /** How the IOsense contact list became the people shown. */
+  contactStats?: import('@/lib/people').ContactStats;
 }

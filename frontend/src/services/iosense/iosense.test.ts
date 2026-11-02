@@ -88,7 +88,9 @@ describe('dashboard-config.json', () => {
     expect(cfg.iosenseApiUrl).toBe('http://x:3002');
     expect(cfg.devices).toEqual([{ devID: 'D1', name: 'D1' }]);
     expect(cfg.people.aliases).toEqual({ Neha: 'c2' });
-    expect(cfg.people.includeEmailDomains).toEqual(['lge.com', 'lgepartner.com']);
+    // Everyone except Faclon / IOsense addresses by default; no allow-list.
+    expect(cfg.people.includeEmailDomains).toEqual([]);
+    expect(cfg.people.excludeEmailDomains).toEqual(['faclon.com', 'iosense.io']);
     expect(cfg.taskBoard.pageSize).toBe(10);
     expect(cfg.people.showEveryone).toBe(true);
     expect(cfg.rtms.enabled).toBe(true);

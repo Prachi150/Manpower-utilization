@@ -11,7 +11,7 @@ import type {
   UnmatchedName,
   WorkforceView,
 } from '@/types/workforce';
-import { makeMatcher, NOT_SET } from './people';
+import { makeMatcher, NOT_SET, type ContactStats } from './people';
 import { norm } from './text';
 import { utilization } from './utilization';
 
@@ -29,8 +29,12 @@ export interface WorkforceInput {
   showEveryone?: boolean;
   /** Departments whose members are shown even with no work in the range (when not showing everyone). */
   inspectorDepartments: readonly string[];
-  /** RTMS emails outside these domains belong to people who are not on the dashboard by design (e.g. Faclon staff). */
+  /** RTMS emails outside these domains belong to people who are not on the dashboard by design. Empty = no allow-list. */
   labDomains?: readonly string[];
+  /** RTMS emails in these domains are skipped too (e.g. Faclon staff). */
+  excludedDomains?: readonly string[];
+  /** How the contact list became the people shown, for the Total People card. */
+  contactStats?: ContactStats;
   statuses: StatusDef[];
   notices?: string[];
 }
@@ -79,7 +83,9 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
     unmatched.set(key, entry);
   };
   const domains = (input.labDomains ?? []).map((d) => norm(d).replace(/^@/, '')).filter(Boolean);
-  const outsideLab = (who: string) => domains.length > 0 && who.includes('@') && !domains.some((d) => norm(who).endsWith('@' + d));
+  const excluded = (input.excludedDomains ?? []).map((d) => norm(d).replace(/^@/, '')).filter(Boolean);
+  const outsideLab = (who: string) =>
+    who.includes('@') && (excluded.some((d) => norm(who).endsWith('@' + d)) || (domains.length > 0 && !domains.some((d) => norm(who).endsWith('@' + d))));
   const credit = <T extends { who: string }>(items: readonly T[], into: Map<string, T[]>) => {
     for (const item of items) {
       if (outsideLab(item.who)) continue;
@@ -122,6 +128,7 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
     notices: input.notices ?? [],
     departments: [...new Set(people.map((p) => p.person.department))].sort(byDepartment),
     statuses: input.statuses,
+    contactStats: input.contactStats,
   };
 }
 

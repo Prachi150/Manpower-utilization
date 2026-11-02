@@ -74,6 +74,8 @@ test('everyone in the lab list has a card, grouped by department; summary figure
   await openSignedIn(page);
 
   await expect(kpi(page, 'Total People')).toHaveText('9');
+  // The card says how the contact list became the people: the vendor contact is left out, Meera's two records merge.
+  await expect(page.getByText('9 people from 11 contacts · −1 outside included domains · −1 duplicate')).toBeVisible();
   await expect(kpi(page, 'Active People')).toHaveText('8');
   await expect(kpi(page, 'Waiting Approvals')).toHaveText('3');
   await expect(kpi(page, 'Average Utilization')).toHaveText('56%');

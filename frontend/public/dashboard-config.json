@@ -18,7 +18,8 @@
     { "devID": "Non_Chamber_Tests", "name": "Bench tests" }
   ],
   "people": {
-    "includeEmailDomains": ["lge.com", "lgepartner.com"],
+    "includeEmailDomains": [],
+    "excludeEmailDomains": ["faclon.com", "iosense.io"],
     "excludeContactIds": [],
     "aliases": {},
     "departments": {},

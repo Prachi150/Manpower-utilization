@@ -1,5 +1,7 @@
 interface Props {
   total: number;
+  /** How the contact list became the people shown, e.g. "of 128 contacts · −10 Faclon/IOsense · −2 duplicates". */
+  totalHint?: string;
   active: number;
   waiting: number;
   avgUtil: number;
@@ -34,13 +36,13 @@ const Card = ({
   </div>
 );
 
-export default function KPISection({ total, active, waiting, avgUtil }: Props) {
+export default function KPISection({ total, totalHint, active, waiting, avgUtil }: Props) {
   return (
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
       <Card
         label="Total People"
         value={total}
-        hint="Everyone in the lab list, after filters"
+        hint={totalHint ?? 'Everyone in the lab list, after filters'}
         iconBg="bg-indigo-50"
         icon={
           <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">

@@ -14,7 +14,7 @@ export interface RuntimeConfig {
   /** A device's IOsense page; {devID} is replaced. Empty = no links. */
   chamberPageUrl: string;
   devices: Device[];
-  people: PeopleConfig & { inspectorDepartments: string[]; showEveryone: boolean };
+  people: PeopleConfig & { excludeEmailDomains: string[]; inspectorDepartments: string[]; showEveryone: boolean };
   /** Credit RTMS work (approvals, result uploads, plans) and show approvals waiting on people. */
   rtms: { enabled: boolean };
   /** Statuses to show (keys from lib/status.ts). */
@@ -47,7 +47,8 @@ export const DEFAULT_CONFIG: RuntimeConfig = {
     { devID: 'Non_Chamber_Tests', name: 'Bench tests' },
   ],
   people: {
-    includeEmailDomains: ['lge.com', 'lgepartner.com'],
+    includeEmailDomains: [],
+    excludeEmailDomains: ['faclon.com', 'iosense.io'],
     excludeContactIds: [],
     aliases: {},
     departments: {},
@@ -86,6 +87,7 @@ export function parseConfig(json: unknown): RuntimeConfig {
     devices: devices.length ? devices : d.devices,
     people: {
       includeEmailDomains: list(p.includeEmailDomains, d.people.includeEmailDomains),
+      excludeEmailDomains: list(p.excludeEmailDomains, d.people.excludeEmailDomains),
       excludeContactIds: list(p.excludeContactIds, []),
       aliases: record(p.aliases),
       departments: record(p.departments),

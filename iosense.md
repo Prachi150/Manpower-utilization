@@ -69,9 +69,10 @@ Evidence after applying the rules in §5:
 
 | Step | Result |
 |---|---|
-| All contacts | 117 |
+| All contacts | 117 (128 in LG's list on 2 Nov) |
 | With an `lge.com` / `lgepartner.com` email | 105 |
-| People after merging contacts that share an email | 104 |
+| People after merging contacts that share an email | 104 (earlier allow-list rule) |
+| With the current rule (everyone except Faclon / IOsense addresses) | 117 − 11 Faclon/IOsense = 106 contacts (incl. 1 with no email) → 105 people |
 | Department set | 51 of 104: REF R&D 30, Engineer 9, QA Lab 6, WA QA Member 2, Admin 1, RAC 1, REF 1, HOD 1. **53 not set.** |
 | `jobTitle` set | 3 |
 | People sharing a first name with someone else | 27 of 104 |
@@ -152,7 +153,7 @@ Evidence (as of 31 Oct 2026): all 66 rows stored "Not Started" had already ended
 
 ## 5. People and matching rules
 
-1. **Build people from contacts:** keep contacts with an email in `people.includeEmailDomains`, drop `people.excludeContactIds`, merge contacts that share any email (lower-cased). Display name = `first + " " + last`, trimmed, spaces collapsed. Department = Department column, else `jobTitle`, else "Not set"; overridable per contact.
+1. **Build people from contacts:** drop contacts whose emails are all in `people.excludeEmailDomains` (default `faclon.com`, `iosense.io`: Faclon staff), drop `people.excludeContactIds`, and, only if `people.includeEmailDomains` is set (empty by default), keep just contacts with an email there. Contacts with no email or another domain stay (changed 2 Nov: LG counted 128 contacts, 118 without Faclon, but the earlier lge.com/lgepartner.com allow-list showed 104). Then merge contacts that share any email (lower-cased). Display name = `first + " " + last`, trimmed, spaces collapsed. Department = Department column, else `jobTitle`, else "Not set"; overridable per contact.
 2. **Normalise** every value before comparing: trim, collapse spaces, lower-case, strip zero-width characters.
 3. **Match each test's `inspector`** in order: (1) email equals any of a person's emails; (2) `people.aliases`; (3) exact full name; (4) first name matching exactly one person's first word.
 4. **Never guess.** No match, or more than one, is *unmatched*: listed in a notice with its test count, never dropped, never assigned to the first candidate.
@@ -170,7 +171,8 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
   "chamberPageUrl": "http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}",
   "devices": [{ "devID": "LGPLC_J1", "name": "Chamber 01" }, "… all 13 from §3 …"],
   "people": {
-    "includeEmailDomains": ["lge.com", "lgepartner.com"],
+    "includeEmailDomains": [],
+    "excludeEmailDomains": ["faclon.com", "iosense.io"],
     "excludeContactIds": [],
     "aliases": {},
     "departments": {},
@@ -188,6 +190,8 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 |---|---|
 | `people.aliases` | `"<raw inspector value>": "<contact id>"`, maintained by LG from the Unmatched names notice. A contact ID of a merged record works too. |
 | `people.departments` | `"<contact id>": "<department>"` overrides |
+| `people.excludeEmailDomains` | Contacts whose emails are all in these domains are left out (default Faclon / IOsense). RTMS emails in them are skipped. |
+| `people.includeEmailDomains` | Optional allow-list: when set, only contacts with an email in these domains are kept (contacts without email are then left out too). Empty by default. |
 | `people.showEveryone` | `true` (default): every lab person has a card, grouped by department, even with nothing in the range. `false`: only people with work (tests, RTMS work or a waiting approval), plus `inspectorDepartments`. |
 | `people.inspectorDepartments` | With `showEveryone: false`, departments whose members are shown even with no work in the range. |
 | `rtms.enabled` | `true` (default): read the 5 RTMS tables and credit approvals, uploads and plans, and show what waits on whom. `false`: tests only. |
@@ -201,7 +205,7 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 |---|---|
 | Designation | Department, else `jobTitle`, else "Not set"; overridable in config. The filter is labelled "Department". |
 | Active inspector | Tied to at least one test overlapping the selected range. |
-| Who is shown | **Everyone in the lab list** (contacts in `includeEmailDomains`, merged), grouped by department, not only chamber inspectors. Asked for on 2 Nov: "the manpower dashboard of all the people, not just the chamber ones". `people.showEveryone: false` returns to the earlier rule. |
+| Who is shown | **Everyone in the lab list** (every contact except `excludeEmailDomains` and `excludeContactIds`, duplicates merged), grouped by department, not only chamber inspectors. Asked for on 2 Nov: "the manpower dashboard of all the people, not just the chamber ones". `people.showEveryone: false` returns to the earlier rule. |
 | Total / Active People | Total = everyone shown after filters. Active = a test overlapping the range or RTMS work in the range. Replaces Total / Active Inspectors. |
 | Average utilization | Mean over people with tests in the range (people with only RTMS work have no test time). |
 | Waiting Approvals | Plans and result reports at a stage now, counted once each (§2.3). |

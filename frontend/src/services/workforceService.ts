@@ -1,5 +1,5 @@
 import { AuthRequiredError, getToken } from '@/auth/session';
-import { buildPeople } from '@/lib/people';
+import { buildPeople, contactStats } from '@/lib/people';
 import { RTMS_TABLES, toRtmsWork, type RtmsRows, type RtmsTable } from '@/lib/rtms';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { shownStatuses } from '@/lib/status';
@@ -89,17 +89,21 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
   const work = toRtmsWork(rtmsLoad.rows);
   if (work.skipped) notices.push(`${work.skipped} RTMS row${work.skipped === 1 ? ' has' : 's have'} no date and ${work.skipped === 1 ? 'is' : 'are'} not shown.`);
 
+  const contacts = contactsResult.value as Awaited<ReturnType<typeof fetchContacts>>;
+  const people = buildPeople(contacts, cfg.people);
   return buildWorkforce({
     tests,
     activities: work.activities,
     pending: work.pending,
-    people: buildPeople(contactsResult.value as Awaited<ReturnType<typeof fetchContacts>>, cfg.people),
+    people,
+    contactStats: contactStats(contacts, cfg.people, people),
     range,
     asOf: opts.asOf,
     aliases: cfg.people.aliases,
     showEveryone: cfg.people.showEveryone,
     inspectorDepartments: cfg.people.inspectorDepartments,
     labDomains: cfg.people.includeEmailDomains,
+    excludedDomains: cfg.people.excludeEmailDomains,
     statuses: shownStatuses(cfg.statuses),
     notices,
   });

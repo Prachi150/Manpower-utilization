@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPeople, makeMatcher, type ContactRecord, type PeopleConfig } from './people';
+import { buildPeople, contactStats, makeMatcher, type ContactRecord, type PeopleConfig } from './people';
 
 // Made-up people only. ".example" domains never belong to real companies.
 const cfg: PeopleConfig = { includeEmailDomains: ['lab.example'], excludeContactIds: [], aliases: {}, departments: {} };
@@ -60,6 +60,25 @@ describe('buildPeople', () => {
       { ...cfg, departments: { d: 'QA Lab' } },
     );
     expect(Object.fromEntries(people.map((p) => [p.id, p.department]))).toEqual({ a: 'TL Lab', b: 'Team Leader', c: 'Not set', d: 'QA Lab' });
+  });
+
+  it('excluded domains drop contacts whose emails are all there (e.g. Faclon); contacts without email stay without an allow-list', () => {
+    const all = [
+      contact({ id: 'lab', name: 'Lab Person', emails: ['lab@lab.example'] }),
+      contact({ id: 'vendor', name: 'Vendor Staff', emails: ['v@vendor.example'] }),
+      contact({ id: 'both', name: 'Two Hats', emails: ['x@vendor.example', 'x@other.example'] }),
+      contact({ id: 'none', name: 'No Email' }),
+      contact({ id: 'gmail', name: 'Personal Mail', emails: ['someone@mail.example'] }),
+      contact({ id: 'dup', name: 'Lab Person', emails: ['LAB@lab.example'] }),
+    ];
+    const open = { ...cfg, includeEmailDomains: [], excludeEmailDomains: ['vendor.example'] };
+    const people = buildPeople(all, open);
+    expect(people.map((p) => p.id).sort()).toEqual(['both', 'gmail', 'lab', 'none']);
+    expect(contactStats(all, open, people)).toEqual({ contacts: 6, people: 4, leftOut: { 'excluded domain': 1 }, merged: 1 });
+    // An allow-list still leaves out everyone else, including contacts without email.
+    const strict = buildPeople(all, cfg);
+    expect(strict.map((p) => p.id)).toEqual(['lab']);
+    expect(contactStats(all, cfg, strict)).toEqual({ contacts: 6, people: 1, leftOut: { 'outside included domains': 4 }, merged: 1 });
   });
 
   it('collapses spaces in names (whole name often in "first", last name " ")', () => {
