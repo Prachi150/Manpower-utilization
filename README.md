@@ -1,6 +1,6 @@
 # Manpower Visibility dashboard (LG reliability lab)
 
-Shows what is on each person's plate in LG's reliability lab, by department: the tests they run (and how much of their time has tests running), the approvals, result uploads and plans they handled in RTMS, and the approvals waiting on them now. It reads LG's own IOsense data live in the browser, signing in with an IOsense SSO token in its address (`#sso=<token>`). There is no backend and no built-in data.
+Shows what is on each person's plate in LG's reliability lab, by department: the tests they run (and how much of their time has tests running), the approvals, result uploads and plans they handled in RTMS, and the approvals waiting on them now. It reads LG's own IOsense data live in the browser, signing in with an IOsense SSO token in its address (`?token=<token>`). There is no backend and no built-in data.
 
 - **Data and rules:** [iosense.md](iosense.md) records every IOsense call, the response shapes, the matching and status rules, and the decisions behind them.
 - **Deployment:** [DEPLOY-LG.md](DEPLOY-LG.md) covers installing on LG's server (port 8425), the settings in `dashboard-config.json`, and troubleshooting.
@@ -15,7 +15,7 @@ frontend/
   scripts/                       serve-static.mjs (web server), package-lg.mjs (LG package)
   src/
     app/                         Next.js page (static export)
-    auth/session.ts              SSO sign-in from #sso= / ?sso= in the address, session in sessionStorage
+    auth/session.ts              SSO sign-in from ?token= / #token= in the address, session in sessionStorage
     services/iosense/            read-only IOsense calls: test logs, contacts, RTMS tables (getRows3)
     services/workforceService.ts loads a date range and builds the view
     lib/                         people + name matching, status rule, utilization, RTMS work, config
@@ -40,7 +40,7 @@ npm run package:lg        # release/manpower-visibility-lg.tar.gz for LG
 
 ## Try it outside LG (made-up data)
 
-`npm run build && npm run preview` serves the built dashboard on port 7550 together with a stand-in IOsense API that has made-up people and tests around today (`scripts/preview-mock.mjs`, never shipped to LG). Open `http://localhost:7550/#sso=demo`; on this server it is at https://lgworkloadvisibility.iocompute.ai/#sso=demo. Any token works except `bad`, which shows a refused token. `FAIL_DEVICES=Non_Chamber_Tests npm run preview` shows what happens when a device doesn't answer. After changing code, rebuild and restart the preview.
+`npm run build && npm run preview` serves the built dashboard on port 7550 together with a stand-in IOsense API that has made-up people and tests around today (`scripts/preview-mock.mjs`, never shipped to LG). Open `http://localhost:7550/?token=demo`; on this server it is at https://lgworkloadvisibility.iocompute.ai/?token=demo. Any token works except `bad`, which shows a refused token. `FAIL_DEVICES=Non_Chamber_Tests npm run preview` shows what happens when a device doesn't answer. After changing code, rebuild and restart the preview.
 
 The preview checks the screens and the rules, not LG's real data: the real sign-in, contact list and name matching can only be checked inside LG's network.
 

@@ -69,7 +69,7 @@ To use a different port, start the server with `PORT=<port> node serve.mjs`.
 There is no sign-in form. The dashboard signs in from an IOsense SSO token in its address:
 
 ```
-http://<server>:8425/#sso=<SSO token>
+http://<server>:8425/?token=<SSO token>
 ```
 
 1. In IOsense, go to **Profile → Generate Token** and copy the **SSO token**.
@@ -78,7 +78,8 @@ http://<server>:8425/#sso=<SSO token>
 After sign-in, the page shows the four summary cards (Total People, Active People, Waiting Approvals, Average Utilization) and one card per lab member, grouped by department, for the selected range (Today by default). The first load also reads the RTMS tables whole, so it takes longer than later date changes. The dashboard removes the token from the address bar straight away.
 
 - **Links from IOsense** should use this form, so users coming from IOsense are signed in directly.
-- **`?sso=<SSO token>` also works**, but prefer `#sso=`: the part after `#` is never sent to a web server, so it can't end up in a server log.
+- **`#token=<SSO token>` also works.** The part after `#` is never sent to a web server. With `?token=`, the token does reach the web server: `serve.mjs` keeps no request log and the token works only once, but if you host the site with nginx, its access log records the address.
+- **The older `#sso=` and `?sso=` forms no longer work.** Update any links that use them.
 - **An SSO token works only once.** Each new sign-in needs a new token.
 - **The session belongs to one browser tab.** Closing the tab, or pressing **Sign out**, ends it.
 - **Without a token**, or when the session has expired, the page explains how to open it with one and links to IOsense.
@@ -176,7 +177,7 @@ Users see the new version the next time they reload the page.
 | `Port 8425 is already in use` | Another program is using the port. Start on another one with `PORT=<port> node serve.mjs` and use that port in links. |
 | "Could not reach IOsense at http://10.102.120.46:3002" | This PC can't reach the IOsense API. Check that IOsense opens on this PC, and that the dashboard address starts with `http://`, not `https://`. |
 | "SSO token was not accepted" | The token in the address has already been used or has expired. Generate a new one. |
-| "Your IOsense session has expired" | Generate a new SSO token and open the dashboard with it at the end of the address (`#sso=<token>`). |
+| "Your IOsense session has expired" | Generate a new SSO token and open the dashboard with it at the end of the address (`?token=<token>`). |
 | "Chamber … could not be loaded" or "Bench tests could not be loaded" | IOsense didn't answer for that device. The other devices still show. Press **Refresh** to try again. |
 | "RTMS table … could not be loaded" | That table's approvals or uploads are missing; tests and the other tables still show. Press **Refresh** to read the tables again. |
 | The first load is slow | The RTMS tables have no date filter and are read whole once per sign-in (about 5,400 rows). Changing the date range afterwards reuses them; **Refresh** reads them again. Set `rtms.enabled` to `false` to check whether they are the cause. |

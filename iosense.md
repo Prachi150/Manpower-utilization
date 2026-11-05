@@ -12,7 +12,7 @@ Companion brief: `MANPOWER-VISIBILITY-BRIEF.md` (kept with the Chamber Utilisati
 | IOsense web app | `http://10.102.120.46` |
 | Headers on every call | `Authorization: Bearer <session>`, `organisation: http://10.102.120.46`, `ngsw-bypass: true`, `Content-Type: application/json` |
 | CORS | `Access-Control-Allow-Origin: *`, methods `GET, PUT, POST, DELETE` |
-| Sign-in | `GET /api/retrieve-sso-token/{sso}` exchanges the IOsense SSO token from the dashboard's address (`#sso=<token>`, or `?sso=`; there is no sign-in form) for a session (`{success, token: "Bearer …"}`). The session is kept in sessionStorage only (`src/auth/session.ts`). Not in these recordings; taken from the Chamber Utilisation app (`auth.ts`). |
+| Sign-in | `GET /api/retrieve-sso-token/{sso}` exchanges the IOsense SSO token from the dashboard's address (`?token=<token>`, IOsense's format, or `#token=`; there is no sign-in form) for a session (`{success, token: "Bearer …"}`). The session is kept in sessionStorage only (`src/auth/session.ts`). Not in these recordings; taken from the Chamber Utilisation app (`auth.ts`). |
 | Expired session | Often HTTP 200 with `{"success":false,"errors":["Invalid Authorization Bearer! …"]}`. Treat it and 401/403 as "sign in again". |
 
 The site must be served over **http** from inside LG's network: an https page cannot call the http API.
@@ -216,7 +216,7 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 | "N Active Tests" | Tests In Progress now, among those overlapping the range. |
 | RTMS work | Credited as **counts**, not hours: approvals given, results uploaded, plans requested / operated, result reports requested, and approvals waiting. Utilization stays "time with tests running": no hours per approval exist in the data, and none are invented. The user left the choice to us ("you figure it out"). |
 | Bench tests | Included; a failure becomes a notice and the rest loads. |
-| App | Separate static app on port 8425, packaged and deployed like Chamber Utilisation (`DEPLOY-LG.md`). Sign-in only from `#sso=` (or `?sso=`) in the address; no sign-in form. Port 8425 must be opened on LG's server firewall. |
+| App | Separate static app on port 8425, packaged and deployed like Chamber Utilisation (`DEPLOY-LG.md`). Sign-in only from `?token=` (or `#token=`) in the address, changed from `#sso=` on 5 Nov at the user's request to match IOsense; no sign-in form. Port 8425 must be opened on LG's server firewall. |
 | Person popup | Clicking a card opens a popup over the dashboard (replaces the full-page task board, 2 Nov) listing the person's work in sections: Waiting for approval, a section per test status, then Approvals given, Results uploaded, Plans & reports. Newest first (waiting: oldest first), "Show more" paging per section, each section an accordion (all open at first; its header collapses or expands it), search; sections the person has nothing in are left out; each test links to its device page. Esc, ✕ or a click outside closes it. |
 | Name matching | Unmatched names notice always visible (raw value + test count); `people.aliases` empty; never guess. |
 

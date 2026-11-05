@@ -29,18 +29,17 @@ test('without a token the page says how to open it (no form); a token added to t
   await page.goto('/');
   const notice = page.getByRole('status', { name: 'Not signed in' });
   await expect(notice).toContainText('Open this dashboard with an IOsense SSO token');
-  await expect(notice).toContainText('#sso=<SSO token>');
+  await expect(notice).toContainText('?token=<SSO token>');
   await expect(page.locator('input')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/00-not-signed-in.png' });
 
-  // Only the #fragment changes, so the browser doesn't reload: the open page picks the token up.
-  await page.goto('/#sso=wrong');
+  await page.goto('/?token=wrong');
   await expect(notice).toContainText('SSO token was not accepted: Invalid SSO token');
-  expect(page.url()).not.toContain('sso=');
-  await page.goto(`/#sso=${GOOD_SSO}`);
+  expect(page.url()).not.toContain('token=');
+  await page.goto(`/?token=${GOOD_SSO}`);
   await expect(card(page, 'Asha Verma')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
-  expect(page.url()).not.toContain('sso=');
+  expect(page.url()).not.toContain('token=');
 
   const logs = calls.filter((c) => c.path.includes('/LGEC/testLogs/'));
   expect(new Set(logs.map((c) => (c.body as { devID: string }).devID)).size).toBe(13);
@@ -55,18 +54,37 @@ test('without a token the page says how to open it (no form); a token added to t
   expect(calls.filter((c) => /update|delete|save|create/i.test(c.path))).toEqual([]);
 });
 
-test('a #sso= link signs in on open and removes the token from the address bar', async ({ page }) => {
+test('a ?token= link signs in on open and removes the token from the address bar', async ({ page }) => {
   const { calls } = await replayIOsense(page);
   await openSignedIn(page);
-  expect(page.url()).not.toContain('sso=');
-  expect(calls.filter((c) => c.path.startsWith('/api/retrieve-sso-token/'))).toHaveLength(1);
+  expect(page.url()).not.toContain('token=');
+  expect(calls.filter((c) => c.path.startsWith('/api/retrieve-sso-token/')).map((c) => c.path)).toEqual([`/api/retrieve-sso-token/${GOOD_SSO}`]);
 });
 
-test('?sso= in the query works too, and is removed from the address bar', async ({ page }) => {
+test('?token= keeps other address parameters and a "+" in the token', async ({ page }) => {
+  const { calls } = await replayIOsense(page);
+  await page.goto('/?view=x&token=a+b');
+  await expect(page.getByRole('status', { name: 'Not signed in' })).toContainText('SSO token was not accepted');
+  expect(new URL(page.url()).search).toBe('?view=x');
+  expect(calls.filter((c) => c.path.startsWith('/api/retrieve-sso-token/')).map((c) => c.path)).toEqual(['/api/retrieve-sso-token/a%2Bb']);
+});
+
+test('#token= added to an open page signs in without a reload, and is removed from the address bar', async ({ page }) => {
   await replayIOsense(page);
-  await page.goto(`/?sso=${GOOD_SSO}`);
+  await page.goto('/');
+  await expect(page.getByRole('status', { name: 'Not signed in' })).toBeVisible();
+  await page.goto(`/#token=${GOOD_SSO}`);
   await expect(card(page, 'Asha Verma')).toBeVisible();
-  expect(page.url()).not.toContain('sso=');
+  expect(page.url()).not.toContain('token=');
+});
+
+test('the old sso= address forms no longer sign in', async ({ page }) => {
+  const { calls } = await replayIOsense(page);
+  for (const old of [`/?sso=${GOOD_SSO}`, `/#sso=${GOOD_SSO}`]) {
+    await page.goto(old);
+    await expect(page.getByRole('status', { name: 'Not signed in' })).toBeVisible();
+  }
+  expect(calls.filter((c) => c.path.startsWith('/api/retrieve-sso-token/'))).toEqual([]);
 });
 
 test('everyone in the lab list has a card, grouped by department; summary figures follow the agreed definitions', async ({ page }) => {
@@ -340,7 +358,7 @@ test('an expired session says so; a new token in the address signs in again; Sig
   await expect(notice).toContainText(/session has expired or was rejected/);
 
   await replayIOsense(page);
-  await page.goto(`/#sso=${GOOD_SSO}`);
+  await page.goto(`/?token=${GOOD_SSO}`);
   await expect(card(page, 'Asha Verma')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(notice).toContainText('You signed out.');

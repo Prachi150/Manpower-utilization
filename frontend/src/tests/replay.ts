@@ -79,8 +79,8 @@ export async function useTestConfig(page: Page) {
 /** Fixes the browser clock at the fixtures' "now" (timers keep running). */
 export const atFixedNow = (page: Page) => page.clock.setFixedTime(new Date(NOW));
 
-/** Opens the dashboard signed in through a `#sso=` link. */
+/** Opens the dashboard signed in through a `?token=` link. */
 export async function openSignedIn(page: Page) {
-  await page.goto(`/#sso=${GOOD_SSO}`);
+  await page.goto(`/?token=${GOOD_SSO}`);
   await expect(page.getByRole('heading', { name: 'Asha Verma' })).toBeVisible();
 }

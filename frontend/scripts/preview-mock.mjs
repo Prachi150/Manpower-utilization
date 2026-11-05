@@ -12,7 +12,7 @@
  *   npm run build && npm run preview          # port 7550
  *   PORT=7551 FAIL_DEVICES=Non_Chamber_Tests,Result_Upload node scripts/preview-mock.mjs
  *
- * Open  <address>/#sso=demo   (any token works except "bad", which IOsense would refuse).
+ * Open  <address>/?token=demo   (any token works except "bad", which IOsense would refuse).
  */
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -243,6 +243,6 @@ createServer(async (req, res) => {
   createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }).listen(port, '0.0.0.0', () => {
   console.log(`Manpower Visibility PREVIEW (made-up data) on port ${port}: ${LOGS.length} tests, ${CONTACTS.length} contacts, ${Object.values(TABLES).flat().length} RTMS rows`);
-  console.log(`  open http://localhost:${port}/#sso=demo`);
+  console.log(`  open http://localhost:${port}/?token=demo`);
   if (failing.size) console.log(`  failing devices/tables: ${[...failing].join(', ')}`);
 });

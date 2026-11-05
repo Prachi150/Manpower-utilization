@@ -76,24 +76,25 @@ export async function signIn(value: string): Promise<void> {
   setToken(json.token);
 }
 
+/** The raw `token` value in a query or fragment string. Read by hand: URLSearchParams turns a "+" into a space. */
+const rawToken = (part: string) => part.match(/(?:^[?#]|&)token=([^&]*)/)?.[1];
+
 /**
- * The dashboard signs in only from its address: `#sso=<token>` (preferred: a fragment never reaches a
- * web server) or `?sso=<token>`. Read once, then removed from the address bar and history.
+ * The dashboard signs in only from its address, in IOsense's format: `?token=<token>` (or `#token=<token>`).
+ * Read once, then removed from the address bar and history.
  */
-export function takeSsoFromUrl(): string | null {
+export function takeTokenFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
   const { hash, search, pathname } = window.location;
-  const fromHash = hash.match(/(?:^#|&)sso=([^&]+)/)?.[1];
+  const raw = rawToken(search) ?? rawToken(hash);
+  if (raw === undefined) return null;
   const query = new URLSearchParams(search);
-  const fromQuery = query.get('sso');
-  if (!fromHash && !fromQuery) return null;
-  query.delete('sso');
-  const rest = hash.replace(/(?:^#|&)sso=[^&]+/, '').replace(/^&/, '');
+  query.delete('token');
+  const rest = hash.replace(/(?:^#|&)token=[^&]*/, '').replace(/^&/, '');
   window.history.replaceState(null, '', pathname + (query.toString() ? `?${query}` : '') + (rest && rest !== '#' ? `#${rest.replace(/^#/, '')}` : ''));
-  if (fromQuery) return fromQuery.trim();
   try {
-    return decodeURIComponent(fromHash!).trim();
+    return decodeURIComponent(raw).trim() || null;
   } catch {
-    return fromHash!.trim();
+    return raw.trim() || null;
   }
 }

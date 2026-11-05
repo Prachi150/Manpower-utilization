@@ -9,7 +9,7 @@ interface Props {
 
 /**
  * Shown when there is no IOsense session. There is no sign-in form: the dashboard signs in from an
- * SSO token in its address (`#sso=<token>`), as links from IOsense provide.
+ * SSO token in its address (`?token=<token>`), as links from IOsense provide.
  */
 export default function SignInNotice({ reason, portalUrl }: Props) {
   const here = typeof window === 'undefined' ? '' : `${window.location.origin}${window.location.pathname}`;
@@ -18,7 +18,7 @@ export default function SignInNotice({ reason, portalUrl }: Props) {
       <h2 className="text-[15px] font-semibold text-slate-900">Open this dashboard with an IOsense SSO token</h2>
       {reason && <p className="mt-2 text-[13px] text-slate-700">{reason}</p>}
       <p className="mt-3 text-[13px] text-slate-600">Add the token to the end of the address:</p>
-      <p className="mt-1.5 break-all rounded-md bg-slate-100 px-2.5 py-1.5 font-mono text-xs text-slate-800">{here}#sso=&lt;SSO token&gt;</p>
+      <p className="mt-1.5 break-all rounded-md bg-slate-100 px-2.5 py-1.5 font-mono text-xs text-slate-800">{here}?token=&lt;SSO token&gt;</p>
       <p className="mt-3 text-[13px] text-slate-600">
         Get a token in IOsense under <b className="font-semibold">Profile → Generate Token</b>. Each token works once.
       </p>
