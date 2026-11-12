@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-// Tests the static build (run `npm run build` first) on its own port, so the dev server on 8425 is untouched.
+// Tests the static build (run `npm run build` first) on its own port, so the dev server on 8426 is untouched.
 const PORT = 8435;
 
 export default defineConfig({

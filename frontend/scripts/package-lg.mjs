@@ -5,7 +5,7 @@
  *
  *   release/manpower-visibility-lg/
  *     site/          the dashboard, with dashboard-config.json (IOsense address, devices, people settings)
- *     serve.mjs      zero-dependency web server, port 8425
+ *     serve.mjs      zero-dependency web server, port 8426
  *     README.md      the deployment guide
  *     BUILD.txt      when this package was built
  *   release/manpower-visibility-lg.tar.gz

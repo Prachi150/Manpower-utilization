@@ -3,7 +3,7 @@
 Shows what is on each person's plate in LG's reliability lab, by department: the tests they run (and how much of their time has tests running), the approvals, result uploads and plans they handled in RTMS, and the approvals waiting on them now. It reads LG's own IOsense data live in the browser, signing in with an IOsense SSO token in its address (`?token=<token>`). There is no backend and no built-in data.
 
 - **Data and rules:** [iosense.md](iosense.md) records every IOsense call, the response shapes, the matching and status rules, and the decisions behind them.
-- **Deployment:** [DEPLOY-LG.md](DEPLOY-LG.md) covers installing on LG's server (port 8425), the settings in `dashboard-config.json`, and troubleshooting.
+- **Deployment:** [DEPLOY-LG.md](DEPLOY-LG.md) covers installing on LG's server (port 8426), the settings in `dashboard-config.json`, and troubleshooting.
 
 IOsense runs inside LG's network (`http://10.102.120.46:3002`), so the dashboard only shows data when opened from an LG PC. Anywhere else it stops at the "open with an SSO token" message.
 
@@ -32,7 +32,7 @@ Needs Node.js 20.9 or newer.
 ```bash
 cd frontend
 npm install
-npm run dev               # http://localhost:8425 (no data outside LG's network)
+npm run dev               # http://localhost:8426 (no data outside LG's network)
 npm test                  # unit tests (Vitest)
 npm run build && npm run test:e2e   # end-to-end tests (Playwright) on the static build
 npm run package:lg        # release/manpower-visibility-lg.tar.gz for LG

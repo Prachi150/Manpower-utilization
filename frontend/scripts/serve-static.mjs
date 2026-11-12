@@ -5,7 +5,7 @@
  *
  *   node serve.mjs                 # serves ./site next to this file (the LG package layout)
  *   node serve-static.mjs out      # serves a given folder (our own server)
- *   PORT=8425 HOST=0.0.0.0 node serve.mjs
+ *   PORT=8426 HOST=0.0.0.0 node serve.mjs
  *
  * Routing follows Next's static-export guide: a path maps to that file, `<path>.html` or
  * `<path>/index.html`; anything else is 404.html with status 404.
@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 const besideScript = join(dirname(fileURLToPath(import.meta.url)), "site");
 const root = resolve(process.argv[2] ?? (existsSync(besideScript) ? besideScript : "out"));
-const port = Number(process.env.PORT ?? 8425);
+const port = Number(process.env.PORT ?? 8426);
 const host = process.env.HOST ?? "0.0.0.0";
 
 if (!existsSync(join(root, "index.html"))) {

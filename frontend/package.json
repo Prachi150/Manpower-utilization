@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 8425",
+    "dev": "next dev -p 8426",
     "build": "next build",
     "start": "node scripts/serve-static.mjs out",
     "preview": "node scripts/preview-mock.mjs",

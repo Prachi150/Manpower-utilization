@@ -3,7 +3,7 @@
 The dashboard is a folder of static web files. A small web server inside LG sends those files to each user's browser. The browser then reads data directly from IOsense, using that user's own IOsense sign-in.
 
 ```
-LG user's browser ── loads the page ──▶ dashboard server, port 8425         (this package)
+LG user's browser ── loads the page ──▶ dashboard server, port 8426         (this package)
         │
         └────────── reads test logs, ──▶ IOsense API, http://10.102.120.46:3002   (read-only)
                     contacts and RTMS tables
@@ -15,7 +15,7 @@ The server stores no data, passwords or tokens, and never connects to IOsense it
 
 - **A machine inside LG's network** that LG users' PCs can reach. The IOsense server (10.102.120.46) works.
 - **Node.js 18 or newer** on that machine (check with `node -v`). There is nothing to install with npm and no internet access is needed. If the machine has no Node.js, see [Without Node.js](#without-nodejs).
-- **TCP port 8425 open** from users' PCs to that machine, as was done for 8424. See step 5.
+- **TCP port 8426 open** from users' PCs to that machine, as was done for 8424. See step 5.
 - **Access to IOsense from users' PCs.** If IOsense opens for a user at http://10.102.120.46, the dashboard can read its data on that PC.
 
 ## Install
@@ -31,8 +31,8 @@ The package is `manpower-visibility-lg.tar.gz`. It contains `site/` (the dashboa
    tar -xzf ~/manpower-visibility-lg.tar.gz -C ~
    node ~/manpower-visibility-lg/serve.mjs
    ```
-   It prints the address, for example `http://10.102.120.46:8425/`. Press Ctrl+C to stop it.
-3. **Check it from an LG PC.** Open `http://<server>:8425/`. A card saying **Open this dashboard with an IOsense SSO token** should appear.
+   It prints the address, for example `http://10.102.120.46:8426/`. Press Ctrl+C to stop it.
+3. **Check it from an LG PC.** Open `http://<server>:8426/`. A card saying **Open this dashboard with an IOsense SSO token** should appear.
 4. **Keep it running** after you log out and after a reboot, with one of these:
    - **pm2** (if `pm2 -v` works):
      ```sh
@@ -56,10 +56,10 @@ The package is `manpower-visibility-lg.tar.gz`. It contains `site/` (the dashboa
      ```
      Then run `sudo systemctl daemon-reload && sudo systemctl enable --now manpower-visibility`.
    - **A Windows server**: create a Task Scheduler task that runs `node C:\manpower-visibility-lg\serve.mjs` at startup.
-5. **Open port 8425** on the server's firewall, as was done for 8424:
-   - Ubuntu: `sudo ufw allow 8425/tcp`
-   - RHEL or CentOS: `sudo firewall-cmd --permanent --add-port=8425/tcp && sudo firewall-cmd --reload`
-   - Windows: `netsh advfirewall firewall add rule name="Manpower Visibility" dir=in action=allow protocol=TCP localport=8425`
+5. **Open port 8426** on the server's firewall, as was done for 8424:
+   - Ubuntu: `sudo ufw allow 8426/tcp`
+   - RHEL or CentOS: `sudo firewall-cmd --permanent --add-port=8426/tcp && sudo firewall-cmd --reload`
+   - Windows: `netsh advfirewall firewall add rule name="Manpower Visibility" dir=in action=allow protocol=TCP localport=8426`
    - Any firewall between the offices and the server is managed by LG IT.
 
 To use a different port, start the server with `PORT=<port> node serve.mjs`.
@@ -69,7 +69,7 @@ To use a different port, start the server with `PORT=<port> node serve.mjs`.
 There is no sign-in form. The dashboard signs in from an IOsense SSO token in its address:
 
 ```
-http://<server>:8425/?token=<SSO token>
+http://<server>:8426/?token=<SSO token>
 ```
 
 1. In IOsense, go to **Profile → Generate Token** and copy the **SSO token**.
@@ -136,7 +136,7 @@ To fix one:
 
 The IOsense API runs on plain http, and browsers block an https page from calling an http API ("mixed content"). Serve the dashboard over http, the same way IOsense itself is served. If IOsense moves to https, serve the dashboard over https too and update `iosenseApiUrl`.
 
-The dashboard must sit at the root of its address, for example `http://<server>:8425/`. A sub-path such as `http://10.102.120.46/manpower/` needs a different build.
+The dashboard must sit at the root of its address, for example `http://<server>:8426/`. A sub-path such as `http://10.102.120.46/manpower/` needs a different build.
 
 ## Without Node.js
 
@@ -145,14 +145,14 @@ Any web server can host the `site` folder:
 - **nginx**:
   ```nginx
   server {
-    listen 8425;
+    listen 8426;
     root /home/<user>/manpower-visibility-lg/site;
     location /_next/static/ { add_header Cache-Control "public, max-age=31536000, immutable"; }
     location / { add_header Cache-Control "no-cache"; try_files $uri $uri.html $uri/ =404; }
     error_page 404 /404.html;
   }
   ```
-- **Python 3**, for a quick trial: `python3 -m http.server 8425 --directory ~/manpower-visibility-lg/site`
+- **Python 3**, for a quick trial: `python3 -m http.server 8426 --directory ~/manpower-visibility-lg/site`
 
 ## Updating to a new version
 
@@ -173,8 +173,8 @@ Users see the new version the next time they reload the page.
 
 | What you see | What to do |
 |---|---|
-| The page doesn't open | On the server, run `curl -I http://localhost:8425/`. If it shows `200 OK`, a firewall is blocking port 8425 between the PC and the server (step 5). If not, the server isn't running: check `pm2 logs manpower-visibility` or `journalctl -u manpower-visibility`. |
-| `Port 8425 is already in use` | Another program is using the port. Start on another one with `PORT=<port> node serve.mjs` and use that port in links. |
+| The page doesn't open | On the server, run `curl -I http://localhost:8426/`. If it shows `200 OK`, a firewall is blocking port 8426 between the PC and the server (step 5). If not, the server isn't running: check `pm2 logs manpower-visibility` or `journalctl -u manpower-visibility`. |
+| `Port 8426 is already in use` | Another program is using the port. Start on another one with `PORT=<port> node serve.mjs` and use that port in links. |
 | "Could not reach IOsense at http://10.102.120.46:3002" | This PC can't reach the IOsense API. Check that IOsense opens on this PC, and that the dashboard address starts with `http://`, not `https://`. |
 | "SSO token was not accepted" | The token in the address has already been used or has expired. Generate a new one. |
 | "Your IOsense session has expired" | Generate a new SSO token and open the dashboard with it at the end of the address (`?token=<token>`). |
