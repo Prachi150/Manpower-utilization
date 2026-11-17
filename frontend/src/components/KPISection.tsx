@@ -20,7 +20,7 @@ interface Props {
   onFilter: (f: CardFilter) => void;
 }
 
-/* Definitions (iosense.md §5–7): Total = everyone shown (the lab's contact list, after filters); Active = with a test or
+/* Definitions (iosense.md §5–7): Total Manpower = everyone shown (the lab's contact list, after filters); Active Manpower = with a test or
    RTMS work (approval, result upload, plan) in the range; Waiting = approvals sitting at their stage now;
    utilization = time with tests running, averaged over people with tests. Each card filters the people below. */
 
@@ -77,16 +77,16 @@ function Card({
 }
 
 export default function KPISection(p: Props) {
-  // A click selects that card's people; clicking the selected card (or Total People) shows everyone again.
+  // A click selects that card's people; clicking the selected card (or Total Manpower) shows everyone again.
   const pick = (f: CardFilter) => p.onFilter(p.filter === f ? null : f);
   const pct = p.total ? Math.round((p.active / p.total) * 100) : 0;
   return (
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
       <Card
-        label="Total People"
+        label="Total Manpower"
         value={p.total}
         hint={p.totalHint ?? 'Everyone in the lab list'}
-        action="Click to show everyone"
+        action="Click to show everyone, with or without work in this range"
         pressed={p.filter === null}
         onClick={() => p.onFilter(null)}
         iconBg="bg-indigo-50"
@@ -97,9 +97,9 @@ export default function KPISection(p: Props) {
         }
       />
       <Card
-        label="Active People"
+        label="Active Manpower"
         value={p.active}
-        hint={`${pct}% of people have work in this range`}
+        hint={`${pct}% have tests, approvals or uploads in this range`}
         action="Click to show only people with tests, approvals or uploads in this range"
         pressed={p.filter === 'active'}
         onClick={() => pick('active')}

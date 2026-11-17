@@ -1,7 +1,8 @@
 import type { PersonSummary, StatusDef } from '@/types/workforce';
-import { avatarColor, fmtHours, fmtPercent } from '@/lib/format';
+import { avatarColor, fmtHours } from '@/lib/format';
 import OtherWork from './OtherWork';
 import TaskBreakdown from './TaskBreakdown';
+import UtilizationTile from './UtilizationTile';
 
 interface Props {
   summary: PersonSummary;
@@ -36,10 +37,7 @@ export default function InspectorCard({ summary, statuses, onSelect }: Props) {
             </p>
           </div>
         </div>
-        <div className="text-right shrink-0">
-          <p className="text-xl font-bold text-slate-900 leading-none">{fmtPercent(summary.utilization)}</p>
-          <p className="text-[10px] text-slate-500 mt-1">time with tests running</p>
-        </div>
+        <UtilizationTile percent={summary.utilization} />
       </div>
 
       {summary.tests.length > 0 ? (

@@ -1,9 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import { atFixedNow, GOOD_SSO, openSignedIn, replayIOsense, useTestConfig } from './replay';
+import { atFixedNow, GOOD_SSO, openSignedIn, replayIOsense, showAllManpower, useTestConfig } from './replay';
 
 /*
- * Expected for Today (2 Nov 2026, IST), from fixtures/iosense.ts. Everyone in the lab list has a card, by department;
- * the dashboard opens on Active People (everyone but Vikram), and Total People shows all of them:
+ * Expected for Today (2 Nov 2026, IST), from fixtures/iosense.ts. The dashboard opens on Active Manpower among people with
+ * approvals (Deepa, Kiran), in one list sorted by utilization. With all manpower shown, Total Manpower lists everyone and
+ * Active Manpower everyone but Vikram. By department:
  *   Engineer     Neha Gupta    operator of a plan uploaded today            (RTMS only)
  *                Neha Rao      uploaded results today                       (RTMS only)
  *   HOD          Deepa Shah    approved a plan today; 2 waiting (plan P1, report RES_TEST_1)
@@ -38,7 +39,7 @@ test('without a token the page says how to open it (no form); a token added to t
   await expect(notice).toContainText('SSO token was not accepted: Invalid SSO token');
   expect(page.url()).not.toContain('token=');
   await page.goto(`/?token=${GOOD_SSO}`);
-  await expect(card(page, 'Asha Verma')).toBeVisible();
+  await expect(card(page, 'Deepa Shah')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
   expect(page.url()).not.toContain('token=');
 
@@ -75,7 +76,7 @@ test('#token= added to an open page signs in without a reload, and is removed fr
   await page.goto('/');
   await expect(page.getByRole('status', { name: 'Not signed in' })).toBeVisible();
   await page.goto(`/#token=${GOOD_SSO}`);
-  await expect(card(page, 'Asha Verma')).toBeVisible();
+  await expect(card(page, 'Deepa Shah')).toBeVisible();
   expect(page.url()).not.toContain('token=');
 });
 
@@ -88,16 +89,52 @@ test('the old sso= address forms no longer sign in', async ({ page }) => {
   expect(calls.filter((c) => c.path.startsWith('/api/retrieve-sso-token/'))).toEqual([]);
 });
 
-test('everyone in the lab list has a card, grouped by department; summary figures follow the agreed definitions', async ({ page }) => {
+test('the heading, the Show filter (approvals by default), one list sorted by utilization, and grouping by department', async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Manpower Utilization');
 
-  await expect(kpi(page, 'Total People')).toHaveText('9');
+  // Opens on people with approvals, Active Manpower picked: Deepa (3 items) before Kiran (2), both at 0%.
+  const show = page.getByRole('button', { name: /^Show:/ });
+  await expect(show).toHaveText('Show:Approvals');
+  await expect(page.getByRole('button', { name: /^Active Manpower/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('h3')).toHaveText(['Deepa Shah', 'Kiran Das']);
+  await expect(kpi(page, 'Total Manpower')).toHaveText('2');
+  await expect(kpi(page, 'Active Manpower')).toHaveText('2');
+  await expect(kpi(page, 'Waiting Approvals')).toHaveText('3');
+  await expect(page.getByRole('button', { name: /^Total Manpower/ })).toHaveAccessibleDescription(
+    'People with approvals: 2 of 9 in the lab list Click to show everyone, with or without work in this range',
+  );
+
+  // The dropdown: two options with a line each; approvals ticked.
+  await show.click();
+  await expect(page.getByText('Show people with')).toBeVisible();
+  const tests = page.getByRole('checkbox', { name: /^Assigned tests/ });
+  const approvals = page.getByRole('checkbox', { name: /^Approvals/ });
+  await expect(tests).not.toBeChecked();
+  await expect(approvals).toBeChecked();
+  await expect(page.getByText('Inspecting a test in this date range')).toBeVisible();
+  await expect(page.getByText('Approvals waiting on them, or given in this date range')).toBeVisible();
+  // Both: anyone with either, highest utilization first.
+  await tests.check();
+  await expect(show).toHaveText('Show:Tests & approvals');
+  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Sunil Mehta', 'Meera Iyer', 'Ravi', 'Deepa Shah', 'Kiran Das']);
+  // Assigned tests only.
+  await approvals.uncheck();
+  await expect(show).toHaveText('Show:Assigned tests');
+  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Sunil Mehta', 'Meera Iyer', 'Ravi']);
+  await expect(kpi(page, 'Average Utilization')).toHaveText('56%');
+  // Nothing ticked: all manpower.
+  await tests.uncheck();
+  await expect(show).toHaveText('Show:All manpower');
+  await show.click();
+
+  await expect(kpi(page, 'Total Manpower')).toHaveText('9');
   // Each card's tooltip (hover or keyboard focus) says how its figure is made up and what a click does: the vendor
   // contact is left out, Meera's two records merge. The line is not on the card itself.
   const tips: [string, string, string][] = [
-    ['Total People', 'from 11 contacts · −1 outside included domains · −1 duplicate', 'Click to show everyone'],
-    ['Active People', '89% of people have work in this range', 'Click to show only people with tests, approvals or uploads in this range'],
+    ['Total Manpower', 'from 11 contacts · −1 outside included domains · −1 duplicate', 'Click to show everyone, with or without work in this range'],
+    ['Active Manpower', '89% have tests, approvals or uploads in this range', 'Click to show only people with tests, approvals or uploads in this range'],
     ['Waiting Approvals', 'held by 2 people · oldest 10 days', 'Click to show only people with approvals waiting on them'],
     ['Average Utilization', 'across 4 people with tests', 'Click to show only people with tests in this range'],
   ];
@@ -109,23 +146,29 @@ test('everyone in the lab list has a card, grouped by department; summary figure
     await expect(page.getByRole('tooltip').filter({ hasText: hint })).toBeVisible();
   }
   await page.mouse.move(0, 0);
-  await page.getByRole('button', { name: /^Total People/ }).focus();
+  await page.getByRole('button', { name: /^Total Manpower/ }).focus();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('tooltip').filter({ hasText: '89% of people' })).toBeVisible();
+  await expect(page.getByRole('tooltip').filter({ hasText: '89% have' })).toBeVisible();
   // No decorative sidebar, no live badge.
   await expect(page.locator('aside')).toHaveCount(0);
   await expect(page.getByText('IOsense live')).toHaveCount(0);
-  await expect(kpi(page, 'Active People')).toHaveText('8');
+  await expect(kpi(page, 'Active Manpower')).toHaveText('8');
   await expect(kpi(page, 'Waiting Approvals')).toHaveText('3');
   await expect(kpi(page, 'Average Utilization')).toHaveText('56%');
 
-  // It opens on Active People: Vikram, with nothing in the range, shows only under Total People.
-  await expect(page.getByRole('button', { name: /^Active People/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('h3')).toHaveText(['Neha Gupta', 'Neha Rao', 'Deepa Shah', 'Asha Verma', 'Kiran Das', 'Meera Iyer', 'Sunil Mehta', 'Ravi']);
+  // One list, no department sections, highest utilization first; Vikram, with nothing in the range, only under Total.
+  await expect(page.locator('main section[aria-label^="Department "]')).toHaveCount(0);
+  await expect(page.getByText('8 people · sorted by utilization')).toBeVisible();
+  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Sunil Mehta', 'Meera Iyer', 'Ravi', 'Deepa Shah', 'Kiran Das', 'Neha Gupta', 'Neha Rao']);
   await expect(card(page, 'Vikram Singh')).toHaveCount(0);
-  await page.getByRole('button', { name: /^Total People/ }).click();
-  const names = await page.locator('h3').allTextContents();
-  expect(names).toEqual(['Neha Gupta', 'Neha Rao', 'Deepa Shah', 'Asha Verma', 'Kiran Das', 'Vikram Singh', 'Meera Iyer', 'Sunil Mehta', 'Ravi']);
+  await page.getByRole('button', { name: /^Total Manpower/ }).click();
+  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Sunil Mehta', 'Meera Iyer', 'Ravi', 'Deepa Shah', 'Kiran Das', 'Neha Gupta', 'Neha Rao', 'Vikram Singh']);
+
+  // "Group by department" (off by default) splits the list into sections, each sorted by utilization. They always stay open.
+  const group = page.getByRole('switch', { name: 'Group by department' });
+  await expect(group).toHaveAttribute('aria-checked', 'false');
+  await group.click();
+  await expect(group).toHaveAttribute('aria-checked', 'true');
   const sections = await page.locator('main section[aria-label^="Department "] > h2').allTextContents();
   expect(sections).toEqual([
     'Engineer2 people · 2 active',
@@ -135,20 +178,15 @@ test('everyone in the lab list has a card, grouped by department; summary figure
     'Team Leader1 person · 1 active',
     'TL Lab1 person · 1 active',
   ]);
+  await expect(page.locator('h3')).toHaveText(['Neha Gupta', 'Neha Rao', 'Deepa Shah', 'Asha Verma', 'Kiran Das', 'Vikram Singh', 'Meera Iyer', 'Sunil Mehta', 'Ravi']);
+  await expect(page.getByRole('button', { name: /Collapse all|Expand all/ })).toHaveCount(0);
+  // Section headings are plain headings, not buttons that fold the section.
+  await expect(page.locator('main section[aria-label^="Department "] > h2 button')).toHaveCount(0);
   await expect(card(page, 'Vikram Singh')).toContainText('No tests in this range');
   await expect(card(page, 'Vikram Singh')).toContainText('None in this range');
+  await group.click();
+  await expect(page.locator('main section[aria-label^="Department "]')).toHaveCount(0);
 
-  // Departments are accordions; "Collapse all" / "Expand all" fold or open every one.
-  const qaHeader = page.getByRole('button', { name: /^QA Lab\s*3 people/ });
-  await qaHeader.click();
-  await expect(qaHeader).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('h3')).toHaveCount(6);
-  await qaHeader.click();
-  await expect(page.locator('h3')).toHaveCount(9);
-  await page.getByRole('button', { name: 'Collapse all' }).click();
-  await expect(page.locator('h3')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Expand all' }).click();
-  await expect(page.locator('h3')).toHaveCount(9);
   const expected: Record<string, [string, string, string]> = {
     'Asha Verma': ['QA Lab', '100%', '1 Active Test'],
     'Sunil Mehta': ['Team Leader', '65%', '1 Active Test'],
@@ -161,8 +199,10 @@ test('everyone in the lab list has a card, grouped by department; summary figure
     await expect(c).toContainText(dept);
     await expect(c).toContainText(pct);
     await expect(c).toContainText(active);
-    await expect(c).toContainText('time with tests running');
+    // The percentage sits in a "Utilization" tile; the old "time with tests running" wording is gone.
+    await expect(c).toContainText(`${pct}Utilization`);
   }
+  await expect(page.getByText('time with tests running')).toHaveCount(0);
   await expect(card(page, 'Sunil Mehta')).toContainText('15.5 h / 24 h');
   // Cards count approvals only; Ravi's plan request is in his popup.
   await expect(card(page, 'Ravi')).toContainText('None in this range');
@@ -182,12 +222,13 @@ test('everyone in the lab list has a card, grouped by department; summary figure
 test('the Unmatched names notice lists each raw value with its test count, never guessing', async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
+  await showAllManpower(page);
   const notice = page.getByRole('region', { name: 'Unmatched names' });
   await expect(notice).toContainText('4 names could not be tied to one person, so 7 items are not on any card');
   // It sits below the people, not above the summary cards.
   const noticeTop = (await notice.boundingBox())!.y;
   expect(noticeTop).toBeGreaterThan((await page.locator('h3').last().boundingBox())!.y);
-  expect(noticeTop).toBeGreaterThan((await page.getByRole('button', { name: /^Total People/ }).boundingBox())!.y);
+  expect(noticeTop).toBeGreaterThan((await page.getByRole('button', { name: /^Total Manpower/ }).boundingBox())!.y);
   // One line by default; the table opens on demand.
   await expect(notice.locator('table')).toHaveCount(0);
   await notice.getByRole('button', { name: /Show/ }).click();
@@ -207,25 +248,26 @@ test('the Unmatched names notice lists each raw value with its test count, never
 test('Department filter and search by name or email', async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
+  await showAllManpower(page);
   await page.getByRole('button', { name: 'All Departments' }).click();
   await page.getByRole('checkbox', { name: 'QA Lab' }).check();
-  // Active People is picked from the start; the figures are those of the department.
-  const activeCard = page.getByRole('button', { name: /^Active People/ });
+  // Active Manpower is picked from the start; the figures are those of the department.
+  const activeCard = page.getByRole('button', { name: /^Active Manpower/ });
   await expect(activeCard).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
-  await expect(kpi(page, 'Total People')).toHaveText('3');
-  await expect(kpi(page, 'Active People')).toHaveText('2');
+  await expect(kpi(page, 'Total Manpower')).toHaveText('3');
+  await expect(kpi(page, 'Active Manpower')).toHaveText('2');
   await expect(kpi(page, 'Waiting Approvals')).toHaveText('1');
   // The cards filter the people below; their figures stay those of the department.
-  await page.getByRole('button', { name: /^Total People/ }).click();
+  await page.getByRole('button', { name: /^Total Manpower/ }).click();
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
   await activeCard.click();
   await expect(activeCard).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
-  await expect(kpi(page, 'Total People')).toHaveText('3');
+  await expect(kpi(page, 'Total Manpower')).toHaveText('3');
   await page.getByRole('button', { name: /^Average Utilization/ }).click();
   await expect(page.locator('h3')).toHaveText(['Asha Verma']);
-  await page.getByRole('button', { name: /^Total People/ }).click();
+  await page.getByRole('button', { name: /^Total Manpower/ }).click();
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
   await page.getByRole('button', { name: 'QA Lab', exact: true }).click();
   await page.getByRole('button', { name: 'Clear all' }).click();
@@ -239,6 +281,7 @@ test('Department filter and search by name or email', async ({ page }) => {
 test("clicking a person opens a popup listing their work: a section per status, newest first, show more, chamber links", async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
+  await showAllManpower(page);
   // Expanding a status row on the card doesn't open the board.
   await card(page, 'Meera Iyer').getByRole('button', { name: 'Expand Completed' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -248,6 +291,8 @@ test("clicking a person opens a popup listing their work: a section per status, 
   const board = page.getByRole('dialog', { name: 'Meera Iyer tasks' });
   await expect(board).toBeVisible();
   await expect(board).toContainText('Contact ID c-meera');
+  await expect(board.locator('header')).toContainText('42%Utilization');
+  await expect(board).not.toContainText('time with tests running');
   // Meera only has tests, so only the test-status sections show.
   expect(await board.locator('section').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))).toEqual(['Scheduled', 'In Progress', 'Completed']);
 
@@ -281,22 +326,24 @@ test("clicking a person opens a popup listing their work: a section per status, 
 test('if the bench-test device or an RTMS table fails, a notice names it and the rest still loads', async ({ page }) => {
   await replayIOsense(page, { fail: ['Non_Chamber_Tests', 'Result_Upload'] });
   await openSignedIn(page);
+  await showAllManpower(page);
   const status = page.getByRole('status').filter({ hasText: 'could not be loaded' });
   await expect(status).toContainText('Bench tests could not be loaded, so its tests are missing: Internal server error');
   await expect(status).toContainText('RTMS table Result_Upload could not be loaded, so its approvals and uploads are missing');
   // Ravi still has his plan request; Sunil (bench only) and Neha Rao (uploads only) have nothing left, so they
-  // show only under Total People.
+  // show only under Total Manpower.
   await expect(card(page, 'Sunil Mehta')).toHaveCount(0);
-  await page.getByRole('button', { name: /^Total People/ }).click();
+  await page.getByRole('button', { name: /^Total Manpower/ }).click();
   await expect(card(page, 'Ravi')).toContainText('No tests in this range');
   await expect(card(page, 'Sunil Mehta')).toContainText('None in this range');
-  await expect(kpi(page, 'Active People')).toHaveText('6');
+  await expect(kpi(page, 'Active Manpower')).toHaveText('6');
   await expect(page.getByRole('region', { name: 'Unmatched names' })).toContainText('3 names could not be tied');
 });
 
 test('people outside the chambers: approvals waiting on them, approvals given and uploads, on cards and in their popup', async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
+  await showAllManpower(page);
   const deepa = card(page, 'Deepa Shah');
   await expect(deepa).toContainText('HOD');
   await expect(deepa).toContainText('No tests in this range');
@@ -402,7 +449,7 @@ test('an expired session says so; a new token in the address signs in again; the
 
   await replayIOsense(page);
   await page.goto(`/?token=${GOOD_SSO}`);
-  await expect(card(page, 'Asha Verma')).toBeVisible();
+  await expect(card(page, 'Deepa Shah')).toBeVisible();
   // Sessions come from IOsense's SSO link and end when the tab closes, so the header offers no Sign out.
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });

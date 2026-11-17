@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { Person } from '@/types/workforce';
+import type { WorkKind } from '@/lib/workforce';
 import { avatarColor } from '@/lib/format';
 import { norm } from '@/lib/text';
 
@@ -166,6 +167,75 @@ export function DepartmentFilter({ departments, selected, onChange }: Department
               </label>
             ))}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The "Show" filter's options, in display order. */
+export const WORK_OPTIONS: { key: WorkKind; label: string; hint: string }[] = [
+  { key: 'tests', label: 'Assigned tests', hint: 'Inspecting a test in this date range' },
+  { key: 'approvals', label: 'Approvals', hint: 'Approvals waiting on them, or given in this date range' },
+];
+
+/** "Approvals", "Assigned tests", "Tests & approvals", or "All manpower" when nothing is ticked. */
+export const workLabel = (selected: readonly WorkKind[]) =>
+  selected.length === 0
+    ? 'All manpower'
+    : selected.length === WORK_OPTIONS.length
+      ? 'Tests & approvals'
+      : (WORK_OPTIONS.find((o) => o.key === selected[0])?.label ?? 'All manpower');
+
+interface WorkProps {
+  selected: WorkKind[];
+  onChange: (w: WorkKind[]) => void;
+}
+
+/** Which people to show by the work they have: assigned tests, approvals, or both. Nothing ticked shows everyone. */
+export function WorkFilter({ selected, onChange }: WorkProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useOutsideClick(open, () => setOpen(false));
+  // Kept in display order, so the label reads the same whichever was ticked first.
+  const toggle = (k: WorkKind) =>
+    onChange(WORK_OPTIONS.map((o) => o.key).filter((key) => (key === k ? !selected.includes(k) : selected.includes(key))));
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="true"
+        className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg shadow-card px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+      >
+        <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h18M6 12h12M10 19h4" />
+        </svg>
+        <span className="font-normal text-slate-500">Show:</span>
+        <span>{workLabel(selected)}</span>
+        <svg className={`w-3 h-3 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute left-0 mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-popover z-40">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100">
+            <span className="text-xs font-semibold text-slate-700">Show people with</span>
+            <button onClick={() => onChange([])} className="text-[11px] font-medium text-blue-600 hover:underline">
+              Clear all
+            </button>
+          </div>
+          <div className="py-1">
+            {WORK_OPTIONS.map((o) => (
+              <label key={o.key} className="flex items-start gap-3 px-3 py-2 hover:bg-slate-100 cursor-pointer">
+                <input type="checkbox" checked={selected.includes(o.key)} onChange={() => toggle(o.key)} className="mt-0.5 accent-blue-600 w-4 h-4 rounded" />
+                <span>
+                  <span className="block text-xs font-medium text-slate-800">{o.label}</span>
+                  <span className="block text-[11px] text-slate-500">{o.hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-500">Nothing ticked shows all manpower.</p>
         </div>
       )}
     </div>

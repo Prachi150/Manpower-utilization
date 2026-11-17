@@ -33,7 +33,7 @@ export interface WorkforceInput {
   labDomains?: readonly string[];
   /** RTMS emails in these domains are skipped too (e.g. Faclon staff). */
   excludedDomains?: readonly string[];
-  /** How the contact list became the people shown, for the Total People card. */
+  /** How the contact list became the people shown, for the Total Manpower card. */
   contactStats?: ContactStats;
   statuses: StatusDef[];
   notices?: string[];
@@ -68,6 +68,25 @@ function summarise(person: Person, tests: Test[], activities: Activity[], waitin
 
 /** Has tests or RTMS work in the range. */
 export const hasWork = (s: PersonSummary) => s.tests.length > 0 || s.activities.length > 0;
+
+/** Kinds of work the page can be narrowed to (the "Show" filter). */
+export type WorkKind = 'tests' | 'approvals';
+
+/** Inspects at least one test overlapping the range. */
+export const hasTests = (s: PersonSummary) => s.tests.length > 0;
+
+/** Has approvals: waiting on them now, or given in the range. */
+export const hasApprovals = (s: PersonSummary) =>
+  s.waiting.length > 0 || s.activities.some((a) => a.kind === 'planApproval' || a.kind === 'resultApproval');
+
+export const WORK_FILTERS: Record<WorkKind, (s: PersonSummary) => boolean> = { tests: hasTests, approvals: hasApprovals };
+
+/** The order people are listed in: highest utilization first; at equal utilization, people with work, then more work items, then by name. */
+export const byUtilization = (a: PersonSummary, b: PersonSummary) =>
+  b.utilization - a.utilization ||
+  Number(hasWork(b)) - Number(hasWork(a)) ||
+  b.activities.length + b.waiting.length - (a.activities.length + a.waiting.length) ||
+  a.person.name.localeCompare(b.person.name);
 
 /** Tests + RTMS work + people → the dashboard's cards, unmatched names and filter options. */
 export function buildWorkforce(input: WorkforceInput): WorkforceView {

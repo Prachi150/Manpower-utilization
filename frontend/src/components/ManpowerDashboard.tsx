@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import DateRangePicker, { type DateRange } from './DateRangePicker';
-import { DepartmentFilter, PeopleFilter, matchesSearch } from './Filters';
+import { DepartmentFilter, PeopleFilter, WorkFilter, matchesSearch } from './Filters';
 import InspectorCard from './InspectorCard';
 import KPISection, { type CardFilter } from './KPISection';
 import { DataNotices, UnmatchedNames } from './Notices';
@@ -10,7 +10,7 @@ import SignInNotice from './SignInNotice';
 import { useWorkforce } from '@/hooks/useWorkforce';
 import { rangeLabel } from '@/lib/format';
 import { runtimeConfig } from '@/lib/runtimeConfig';
-import { hasWork, totals } from '@/lib/workforce';
+import { WORK_FILTERS, byDepartment, byUtilization, hasWork, totals, type WorkKind } from '@/lib/workforce';
 import type { ContactStats } from '@/lib/people';
 import type { PersonSummary } from '@/types/workforce';
 
@@ -38,6 +38,9 @@ function contactsHint(s: ContactStats | undefined): string | undefined {
 
 const DAY = 86_400_000;
 
+/** "approvals", "assigned tests", "assigned tests or approvals", for the Total Manpower tooltip. */
+const workPhrase = (w: readonly WorkKind[]) => w.map((k) => (k === 'tests' ? 'assigned tests' : 'approvals')).join(' or ');
+
 /** The summary cards' filters. */
 const CARD_FILTERS: Record<Exclude<CardFilter, null>, (s: PersonSummary) => boolean> = {
   active: hasWork,
@@ -59,47 +62,54 @@ export default function ManpowerDashboard() {
   const [search, setSearch] = useState('');
   const [personIds, setPersonIds] = useState<string[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
-  // The dashboard opens on Active People: people with work in the range. Total People shows everyone.
+  // The dashboard opens on Active Manpower: people with work in the range. Total Manpower shows everyone.
   const [cardFilter, setCardFilter] = useState<CardFilter>('active');
-  // Department sections are accordions: all open at first.
-  const [collapsedDepts, setCollapsedDepts] = useState<Record<string, boolean>>({});
+  // "Show": the kinds of work people must have to be listed. Approvals by default; nothing ticked shows all manpower.
+  const [work, setWork] = useState<WorkKind[]>(['approvals']);
+  // One list sorted by utilization; optionally split into department sections, each sorted the same way.
+  const [grouped, setGrouped] = useState(false);
   const [selected, setSelected] = useState<PersonSummary | null>(null);
   const closeBoard = useCallback(() => setSelected(null), []);
 
-  // Department and search filters; the summary cards count these people, so their figures don't change when a card is picked.
+  // Show, Department and search filters; the summary cards count these people, so their figures don't change when a card is picked.
   const filteredPeople = useMemo(() => {
     const all = view?.people ?? [];
-    return all.filter(
-      (s) =>
-        (!departments.length || departments.includes(s.person.department)) &&
-        (personIds.length ? personIds.includes(s.person.id) : matchesSearch(s.person, search)),
-    );
-  }, [view, departments, personIds, search]);
+    return all
+      .filter(
+        (s) =>
+          (!work.length || work.some((k) => WORK_FILTERS[k](s))) &&
+          (!departments.length || departments.includes(s.person.department)) &&
+          (personIds.length ? personIds.includes(s.person.id) : matchesSearch(s.person, search)),
+      )
+      .sort(byUtilization);
+  }, [view, work, departments, personIds, search]);
   // A picked card narrows the people shown below it.
   const people = useMemo(() => (cardFilter ? filteredPeople.filter(CARD_FILTERS[cardFilter]) : filteredPeople), [filteredPeople, cardFilter]);
-  // People arrive sorted by department; one section per department.
+  // Department sections (when grouped): departments A–Z, "Not set" last; people keep the utilization order inside each.
   const groups = useMemo(() => {
     const map = new Map<string, PersonSummary[]>();
     for (const s of people) map.set(s.person.department, [...(map.get(s.person.department) ?? []), s]);
-    return [...map.entries()];
+    return [...map.entries()].sort(([a], [b]) => byDepartment(a, b));
   }, [people]);
   const kpi = totals(filteredPeople);
-  const filtered = !!(search || personIds.length || departments.length || cardFilter);
-  // Only the opening Active People pick is set: the range has no work in it.
+  const filtered = !!(search || personIds.length || departments.length || cardFilter || work.length);
+  // Only the opening Active Manpower pick (with any Show choice) is set: no one in view has work in the range.
   const noWork = cardFilter === 'active' && !search && !personIds.length && !departments.length;
   const clearFilters = () => {
     setSearch('');
     setPersonIds([]);
     setDepartments([]);
     setCardFilter(null);
+    setWork([]);
   };
+  const totalHint = work.length && view ? `People with ${workPhrase(work)}: ${kpi.totalPeople} of ${view.people.length} in the lab list` : contactsHint(view?.contactStats);
   const cfg = runtimeConfig();
 
   return (
     <div className="min-h-screen flex bg-slate-100">
       <div className="flex-1 flex flex-col min-w-0">
         <header className="bg-white border-b border-slate-200 flex items-center justify-between gap-3 px-6 py-3 flex-wrap">
-          <h1 className="text-base font-semibold text-slate-900">Workload Management Dashboard</h1>
+          <h1 className="text-base font-semibold text-slate-900">Manpower Utilization</h1>
           {view && data.status !== 'signin' && (
             <div className="flex items-center gap-3 text-xs text-slate-500">
               <button onClick={data.reload} disabled={data.isRefreshing} className="rounded-md border border-slate-200 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
@@ -128,7 +138,10 @@ export default function ManpowerDashboard() {
           ) : view ? (
             <>
               <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
-                <PeopleFilter people={view.people.map((p) => p.person)} search={search} onSearch={setSearch} selected={personIds} onSelect={setPersonIds} />
+                <div className="flex flex-1 items-center gap-2 flex-wrap min-w-0">
+                  <PeopleFilter people={view.people.map((p) => p.person)} search={search} onSearch={setSearch} selected={personIds} onSelect={setPersonIds} />
+                  <WorkFilter selected={work} onChange={setWork} />
+                </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <DateRangePicker value={range} onChange={setRange} />
                   <DepartmentFilter departments={view.departments} selected={departments} onChange={setDepartments} />
@@ -147,7 +160,7 @@ export default function ManpowerDashboard() {
 
               <KPISection
                 total={kpi.totalPeople}
-                totalHint={contactsHint(view.contactStats)}
+                totalHint={totalHint}
                 active={kpi.activePeople}
                 waiting={kpi.waitingApprovals}
                 waitingPeople={kpi.waitingPeople}
@@ -163,7 +176,7 @@ export default function ManpowerDashboard() {
                   <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
                     {filtered ? (
                       <>
-                        {noWork ? 'No one has tests, approvals or uploads in this range.' : 'No one matches these filters.'}{' '}
+                        {noWork ? 'No one in this view has tests, approvals or uploads in this range.' : 'No one matches these filters.'}{' '}
                         <button onClick={clearFilters} className="font-medium text-indigo-600 hover:underline">
                           {noWork ? 'Show everyone' : 'Clear filters'}
                         </button>
@@ -174,62 +187,48 @@ export default function ManpowerDashboard() {
                   </div>
                 ) : (
                   <>
-                    {groups.length > 1 && (
-                      <div className="mb-1 flex justify-end">
-                        {groups.every(([dept]) => collapsedDepts[dept]) ? (
-                          <button type="button" onClick={() => setCollapsedDepts({})} className="text-xs font-medium text-indigo-600 hover:underline">
-                            Expand all
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setCollapsedDepts(Object.fromEntries(groups.map(([dept]) => [dept, true])))}
-                            className="text-xs font-medium text-indigo-600 hover:underline"
-                          >
-                            Collapse all
-                          </button>
-                        )}
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <p className="text-xs text-slate-500">
+                        {people.length} {people.length === 1 ? 'person' : 'people'} · sorted by utilization
+                      </p>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={grouped}
+                        onClick={() => setGrouped(!grouped)}
+                        className="flex items-center gap-2 rounded px-1 py-0.5 text-xs font-medium text-slate-700 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                      >
+                        <span className={`relative inline-flex h-4 w-7 shrink-0 rounded-full transition-colors ${grouped ? 'bg-slate-900' : 'bg-slate-300'}`} aria-hidden>
+                          <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${grouped ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
+                        </span>
+                        Group by department
+                      </button>
+                    </div>
+                    {grouped ? (
+                      <div className="space-y-5">
+                        {groups.map(([dept, members]) => (
+                          <section key={dept} aria-label={`Department ${dept}`}>
+                            <h2 className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-slate-800">
+                              {dept}
+                              <span className="text-xs font-normal text-slate-500">
+                                {members.length} {members.length === 1 ? 'person' : 'people'} · {members.filter(hasWork).length} active
+                              </span>
+                            </h2>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                              {members.map((s) => (
+                                <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
+                              ))}
+                            </div>
+                          </section>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {people.map((s) => (
+                          <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
+                        ))}
                       </div>
                     )}
-                    <div className="space-y-4">
-                      {groups.map(([dept, members]) => {
-                        const open = !collapsedDepts[dept];
-                        return (
-                          <section key={dept} aria-label={`Department ${dept}`}>
-                            <h2 className="mb-2">
-                              <button
-                                type="button"
-                                onClick={() => setCollapsedDepts({ ...collapsedDepts, [dept]: open })}
-                                aria-expanded={open}
-                                className="-ml-1 flex items-baseline gap-2 rounded px-1 py-0.5 text-sm font-semibold text-slate-800 hover:bg-slate-200/60"
-                              >
-                                <svg
-                                  className={`w-3.5 h-3.5 self-center text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`}
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2.5"
-                                  viewBox="0 0 24 24"
-                                  aria-hidden
-                                >
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                                </svg>
-                                {dept}
-                                <span className="text-xs font-normal text-slate-500">
-                                  {members.length} {members.length === 1 ? 'person' : 'people'} · {members.filter(hasWork).length} active
-                                </span>
-                              </button>
-                            </h2>
-                            {open && (
-                              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {members.map((s) => (
-                                  <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
-                                ))}
-                              </div>
-                            )}
-                          </section>
-                        );
-                      })}
-                    </div>
                   </>
                 )}
               </div>

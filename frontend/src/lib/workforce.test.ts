@@ -3,7 +3,7 @@ import { buildPeople } from './people';
 import { classifyTest, shownStatuses } from './status';
 import { toTest } from './tests';
 import { coveredMs, utilization } from './utilization';
-import { buildWorkforce, totals } from './workforce';
+import { buildWorkforce, byUtilization, hasApprovals, hasTests, totals } from './workforce';
 import type { Activity, PendingApproval, Test } from '@/types/workforce';
 
 const H = 3_600_000;
@@ -156,5 +156,21 @@ describe('buildWorkforce', () => {
     });
     expect(view.unmatched).toContainEqual({ raw: 'gone@lab.example', tests: 2, reason: 'no match', source: 'RTMS' });
     expect(view.unmatched.some((u) => u.raw.includes('vendor'))).toBe(false);
+  });
+
+  it('lists by utilization, then people with work, then more work items, then name; tells assigned tests from approvals', () => {
+    const view = buildWorkforce({
+      ...base,
+      showEveryone: true,
+      inspectorDepartments: [],
+      activities: [act('a1', 'hod@lab.example', at(9))],
+      pending: [wait('p1', 'kiran@lab.example')],
+    });
+    // Asha has test time; the HOD and Kiran have none, and only the HOD has work in the range (Kiran's approval just waits).
+    expect([...view.people].sort(byUtilization).map((p) => p.person.id)).toEqual(['asha', 'hod', 'kiran']);
+    const by = Object.fromEntries(view.people.map((p) => [p.person.id, p]));
+    expect([hasTests(by.asha), hasApprovals(by.asha)]).toEqual([true, false]);
+    expect([hasTests(by.hod), hasApprovals(by.hod)]).toEqual([false, true]);
+    expect([hasTests(by.kiran), hasApprovals(by.kiran)]).toEqual([false, true]);
   });
 });

@@ -80,8 +80,17 @@ export async function useTestConfig(page: Page) {
 /** Fixes the browser clock at the fixtures' "now" (timers keep running). */
 export const atFixedNow = (page: Page) => page.clock.setFixedTime(new Date(NOW));
 
-/** Opens the dashboard signed in through a `?token=` link. */
+/** Opens the dashboard signed in through a `?token=` link. It opens on people with approvals (Deepa and Kiran here). */
 export async function openSignedIn(page: Page) {
   await page.goto(`/?token=${GOOD_SSO}`);
-  await expect(page.getByRole('heading', { name: 'Asha Verma' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Deepa Shah' })).toBeVisible();
+}
+
+/** Ticks nothing under "Show", so all manpower is listed, not only people with approvals. */
+export async function showAllManpower(page: Page) {
+  const show = page.getByRole('button', { name: /^Show:/ });
+  await show.click();
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await show.click();
+  await expect(show).toHaveText(/All manpower/);
 }

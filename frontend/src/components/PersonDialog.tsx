@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import UtilizationTile from './UtilizationTile';
 import { ActivityRow, PendingRow, TestRow } from './WorkRows';
-import { avatarColor, fmtHours, fmtPercent, fmtTestType } from '@/lib/format';
+import { avatarColor, fmtHours, fmtTestType } from '@/lib/format';
 import { devicePageUrl, planPageUrl } from '@/lib/runtimeConfig';
 import { norm } from '@/lib/text';
 import type { ActivityKind, PersonSummary, StatusDef } from '@/types/workforce';
@@ -154,9 +155,6 @@ export default function PersonDialog({ summary, statuses, rangeLabel, pageSize, 
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
               <span className="rounded bg-slate-100 px-1.5 py-0.5">{rangeLabel}</span>
               <span className="rounded bg-slate-100 px-1.5 py-0.5">
-                <b className="text-slate-900">{fmtPercent(summary.utilization)}</b> time with tests running
-              </span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5">
                 <b className="text-slate-900">{fmtHours(summary.assignedHours)}</b> / {fmtHours(summary.totalHours)}
               </span>
               <span className="rounded bg-slate-100 px-1.5 py-0.5">
@@ -167,6 +165,7 @@ export default function PersonDialog({ summary, statuses, rangeLabel, pageSize, 
               </span>
             </div>
           </div>
+          <UtilizationTile percent={summary.utilization} />
           <button onClick={onClose} className="-mr-1 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
