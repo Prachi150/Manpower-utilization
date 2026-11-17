@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import DateRangePicker, { type DateRange } from './DateRangePicker';
+import DateRangePicker, { computePreset, getPeriodicityOptions, type DateRange } from './DateRangePicker';
 import { DepartmentFilter, PeopleFilter, WorkFilter, matchesSearch } from './Filters';
 import InspectorCard from './InspectorCard';
 import KPISection, { type CardFilter } from './KPISection';
@@ -14,13 +14,9 @@ import { WORK_FILTERS, byDepartment, byUtilization, hasWork, totals, type WorkKi
 import type { ContactStats } from '@/lib/people';
 import type { PersonSummary } from '@/types/workforce';
 
-const today = (): DateRange => {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date();
-  end.setHours(23, 59, 59, 999);
-  return { start, end, presetLabel: 'Today', periodicity: 'Hourly' };
-};
+/** The range the page opens on: the current month, from the 1st to the end of today. */
+const DEFAULT_PRESET = 'Current Month';
+const defaultRange = (): DateRange => ({ ...computePreset(DEFAULT_PRESET), presetLabel: DEFAULT_PRESET, periodicity: getPeriodicityOptions(DEFAULT_PRESET)[0] });
 
 /** "from 117 contacts · −11 excluded domains · −1 duplicate": why the contact list and the people shown differ. */
 function contactsHint(s: ContactStats | undefined): string | undefined {
@@ -53,7 +49,7 @@ export default function ManpowerDashboard() {
   const [range, setRange] = useState<DateRange | null>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the clock is client-only.
-    setRange(today());
+    setRange(defaultRange());
   }, []);
   const span = useMemo(() => (range ? { start: range.start.getTime(), end: range.end.getTime() } : null), [range]);
   const data = useWorkforce(span);
@@ -64,8 +60,8 @@ export default function ManpowerDashboard() {
   const [departments, setDepartments] = useState<string[]>([]);
   // The dashboard opens on Active Manpower: people with work in the range. Total Manpower shows everyone.
   const [cardFilter, setCardFilter] = useState<CardFilter>('active');
-  // "Show": the kinds of work people must have to be listed. Approvals by default; nothing ticked shows all manpower.
-  const [work, setWork] = useState<WorkKind[]>(['approvals']);
+  // "Show": the kinds of work people must have to be listed. Assigned tests by default; nothing ticked shows all manpower.
+  const [work, setWork] = useState<WorkKind[]>(['tests']);
   // One list sorted by utilization; optionally split into department sections, each sorted the same way.
   const [grouped, setGrouped] = useState(false);
   const [selected, setSelected] = useState<PersonSummary | null>(null);

@@ -49,7 +49,7 @@ const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.get
 const addMonths = (d: Date, n: number) => { const x = new Date(d); x.setMonth(x.getMonth() + n); return x; };
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-const computePreset = (preset: string): { start: Date; end: Date } => {
+export const computePreset = (preset: string): { start: Date; end: Date } => {
   const now = new Date();
   switch (preset) {
     case 'Today': return { start: startOfDay(now), end: endOfDay(now) };
