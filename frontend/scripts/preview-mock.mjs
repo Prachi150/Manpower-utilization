@@ -169,6 +169,7 @@ for (let i = 1; i <= 45; i++) {
       TABLES.Result_Plan.push(tableRow('Result_Plan', `rp-${i}`, asked, {
         D0: `RES_PREVIEW_${i}`, D1: planId, D4: asked, D6: approved ? 'None' : 'HOD', D7: { HOD: [{ email: mail('p-deepa'), name: 'x' }] },
         D8: mail(pick(REQUESTERS)), D10: part, D13: name,
+        D2: `http://10.102.120.46:9000/faclonreports/test-plan-report-${planId}.pdf`,
       }));
       if (approved) TABLES.Result_Plan_Approval.push(tableRow('Result_Plan_Approval', `rpa-${i}`, Math.min(Date.now(), asked + 20 * H), { D0: `RES_PREVIEW_${i}`, D1: 'HOD', D2: '', D3: 'APPROVED', D4: mail('p-deepa') }));
     }

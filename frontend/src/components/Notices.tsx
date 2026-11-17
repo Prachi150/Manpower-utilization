@@ -6,7 +6,7 @@ import type { UnmatchedName, UnmatchedReason } from '@/types/workforce';
 export function DataNotices({ notices }: { notices: string[] }) {
   if (!notices.length) return null;
   return (
-    <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+    <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
       <ul className="space-y-1">
         {notices.map((n) => (
           <li key={n}>{n}</li>
@@ -33,19 +33,19 @@ export function UnmatchedNames({ names }: { names: UnmatchedName[] }) {
   if (!names.length) return null;
   const items = names.reduce((s, n) => s + n.tests, 0);
   return (
-    <section aria-label="Unmatched names" className="mb-3 rounded-lg border border-amber-200 bg-white">
+    <section aria-label="Unmatched names" className="mb-3 rounded-lg border border-amber-200 bg-amber-50">
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-slate-800"
+        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-amber-800"
       >
         <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden />
         <span className="truncate">
           <b className="font-semibold">Unmatched names:</b> {names.length} name{names.length === 1 ? '' : 's'} could not be tied to one person, so{' '}
           {items} item{items === 1 ? ' is' : 's are'} not on any card.
         </span>
-        <span className="ml-auto shrink-0 font-medium text-indigo-600">{open ? 'Hide' : 'Show'}</span>
+        <span className="ml-auto shrink-0 font-medium text-blue-600">{open ? 'Hide' : 'Show'}</span>
       </button>
       {open && (
         <div className="border-t border-amber-100 px-4 pb-3 pt-2">

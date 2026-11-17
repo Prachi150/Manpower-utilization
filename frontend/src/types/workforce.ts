@@ -83,6 +83,8 @@ export interface PendingApproval {
   /** When it reached this stage, as far as the data shows (epoch ms). */
   since: number | null;
   who: string;
+  /** The plan's file or the result report (PDF), when the row links one. */
+  link?: string;
 }
 
 export interface PersonSummary {

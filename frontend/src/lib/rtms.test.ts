@@ -58,4 +58,19 @@ describe('toRtmsWork', () => {
     expect(pending.map((p) => p.id)).toEqual(['plan:open:lab.pic@lab.example', 'result:r1:hod@lab.example']);
     expect(pending[0].since).toBe(T); // no approval yet: since the plan was uploaded
   });
+
+  it("links a waiting plan's file (D1) and a waiting report's PDF (D2), and ignores cells that are not web links", () => {
+    const pdf = 'http://10.102.120.46:9000/faclonreports/test-plan-report-P1.pdf';
+    const { pending } = toRtmsWork({
+      testPlan: [
+        row('tp1', { D0: 'P1', D1: ' https://files.example/P1.xlsx ', D7: T, D14: 'Lab PIC', D19: stages }),
+        row('tp2', { D0: 'P2', D1: 'LG_REL_X_2', D7: T, D14: 'Lab PIC', D19: stages }),
+      ],
+      resultPlan: [
+        row('r1', { D0: 'R1', D2: pdf, D4: T, D6: 'HOD', D7: { HOD: [{ email: 'hod@lab.example' }] } }),
+        row('r2', { D0: 'R2', D2: '.', D4: T, D6: 'HOD', D7: { HOD: [{ email: 'hod@lab.example' }] } }),
+      ],
+    });
+    expect(pending.map((p) => p.link)).toEqual(['https://files.example/P1.xlsx', undefined, pdf, undefined]);
+  });
 });

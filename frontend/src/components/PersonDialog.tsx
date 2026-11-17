@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityRow, PendingRow, TestRow } from './WorkRows';
-import { avatarColor, fmtHours, fmtPercent } from '@/lib/format';
-import { devicePageUrl } from '@/lib/runtimeConfig';
+import { avatarColor, fmtHours, fmtPercent, fmtTestType } from '@/lib/format';
+import { devicePageUrl, planPageUrl } from '@/lib/runtimeConfig';
 import { norm } from '@/lib/text';
 import type { ActivityKind, PersonSummary, StatusDef } from '@/types/workforce';
 
@@ -112,7 +112,9 @@ export default function PersonDialog({ summary, statuses, rangeLabel, pageSize, 
   const parts: Part[] = [];
   const add = <T,>(key: string, label: string, color: string, has: boolean, list: T[], render: (item: T) => React.ReactNode) =>
     has && parts.push({ key, node: section(key, label, color, list, render) });
-  add('waiting', 'Waiting for approval', 'bg-amber-500', waiting.length > 0, visibleWaiting, (w) => <PendingRow key={w.id} item={w} now={asOf} />);
+  add('waiting', 'Waiting for approval', 'bg-amber-500', waiting.length > 0, visibleWaiting, (w) => (
+    <PendingRow key={w.id} item={w} now={asOf} url={w.link ?? (w.kind === 'plan' && w.planId ? planPageUrl(w.planId) : null)} />
+  ));
   for (const s of statuses) {
     add(s.key, s.label, s.color, tests.some((t) => t.status === s.key), visibleTests.filter((t) => t.status === s.key), (t) => (
       <TestRow key={t.id} test={t} dot={s.color} deviceUrl={devicePageUrl(t.devID)} />
@@ -197,7 +199,7 @@ export default function PersonDialog({ summary, statuses, rangeLabel, pageSize, 
                       type === t ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    {t}
+                    {t === 'All' ? t : fmtTestType(t)}
                   </button>
                 ))}
               </div>

@@ -112,7 +112,7 @@ function placePopover(t: DOMRect): React.CSSProperties {
   return { ...horizontal, ...(above ? { bottom: t.height + 8 } : { top: t.height + 8 }) };
 }
 
-const INPUT = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400';
+const INPUT = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15';
 
 /**
  * A date or time box that keeps what is typed and applies it on leaving the box or pressing Enter.
@@ -130,8 +130,8 @@ function FieldInput({ label, value, placeholder, onCommit }: { label: string; va
     if (text.trim() !== value && !onCommit(text.trim())) setText(value);
   };
   return (
-    <div>
-      <label htmlFor={id} className="block text-[11px] font-semibold text-teal-600 mb-1">
+    <div className="group">
+      <label htmlFor={id} className="block text-[11px] font-semibold text-slate-500 group-focus-within:text-blue-700 mb-1">
         {label} *
       </label>
       <input
@@ -258,9 +258,9 @@ export default function DateRangePicker({ value, onChange }: Props) {
           ref={triggerRef}
           onClick={toggle}
           aria-expanded={open}
-          className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-full px-4 py-2 text-sm shadow-sm hover:shadow"
+          className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-full px-4 py-2 text-sm shadow-card hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
         >
-          <span className="bg-slate-800 text-white text-xs font-semibold px-2.5 py-0.5 rounded-full">
+          <span className="bg-slate-900 text-white text-xs font-semibold px-2.5 py-0.5 rounded-full">
             {value.presetLabel}
           </span>
           <span className="text-slate-700 font-medium">
@@ -277,7 +277,7 @@ export default function DateRangePicker({ value, onChange }: Props) {
       {open && (
         <div
           style={popoverStyle}
-          className="absolute z-50 bg-white rounded-2xl shadow-2xl border border-slate-200 flex w-[580px] max-w-[calc(100vw-2rem)] overflow-hidden"
+          className="absolute z-50 bg-white rounded-2xl shadow-popover border border-slate-200 flex w-[580px] max-w-[calc(100vw-2rem)] overflow-hidden"
         >
           {/* Preset sidebar */}
           <div className="w-[170px] border-r border-slate-100 py-3 flex-shrink-0">
@@ -287,7 +287,7 @@ export default function DateRangePicker({ value, onChange }: Props) {
                 onClick={() => selectPreset(p)}
                 className={`w-full text-left px-5 py-2 text-[13px] transition-colors ${
                   draft.presetLabel === p
-                    ? 'bg-teal-50 text-teal-700 font-semibold border-r-2 border-teal-500'
+                    ? 'bg-slate-100 text-slate-900 font-semibold border-r-2 border-slate-900'
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
@@ -355,9 +355,9 @@ export default function DateRangePicker({ value, onChange }: Props) {
                   // Background band for range
                   let bgClass = '';
                   if (isS && isE) bgClass = '';
-                  else if (isS) bgClass = 'bg-gradient-to-r from-transparent to-teal-50 rounded-l-full';
-                  else if (isE) bgClass = 'bg-gradient-to-l from-transparent to-teal-50 rounded-r-full';
-                  else if (isMid) bgClass = 'bg-teal-50';
+                  else if (isS) bgClass = 'bg-gradient-to-r from-transparent to-blue-50 rounded-l-full';
+                  else if (isE) bgClass = 'bg-gradient-to-l from-transparent to-blue-50 rounded-r-full';
+                  else if (isMid) bgClass = 'bg-blue-50';
 
                   return (
                     <div key={i} className={`relative h-9 flex items-center justify-center ${bgClass}`}>
@@ -365,11 +365,11 @@ export default function DateRangePicker({ value, onChange }: Props) {
                         onClick={() => pickDay(c)}
                         className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
                           isS || isE
-                            ? 'bg-slate-800 text-white font-semibold'
+                            ? 'bg-slate-900 text-white font-semibold'
                             : isToday
                             ? 'border-2 border-slate-400 text-slate-800 font-medium'
                             : isMid
-                            ? 'text-teal-700 font-medium hover:bg-teal-100'
+                            ? 'text-blue-700 font-medium hover:bg-blue-100'
                             : 'text-slate-700 hover:bg-slate-100'
                         }`}
                       >
@@ -385,13 +385,13 @@ export default function DateRangePicker({ value, onChange }: Props) {
             <div className="flex justify-end gap-3 mt-5 pt-4 border-t border-slate-100">
               <button
                 onClick={() => setOpen(false)}
-                className="px-5 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50"
+                className="px-5 py-2 rounded-lg border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50"
               >
                 Cancel
               </button>
               <button
                 onClick={apply}
-                className="px-5 py-2 rounded-lg bg-slate-800 text-white text-sm font-medium hover:bg-slate-900"
+                className="px-5 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
               >
                 Apply
               </button>

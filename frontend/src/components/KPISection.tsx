@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 /** Which people the cards show: everyone, people with work in the range, people with approvals waiting, people with tests. */
 export type CardFilter = 'active' | 'waiting' | 'tests' | null;
 
@@ -22,7 +24,8 @@ interface Props {
    RTMS work (approval, result upload, plan) in the range; Waiting = approvals sitting at their stage now;
    utilization = time with tests running, averaged over people with tests. Each card filters the people below. */
 
-const Card = ({
+/** A summary card. Its explanation and what a click does show in a tooltip on hover or keyboard focus. */
+function Card({
   label,
   value,
   icon,
@@ -36,31 +39,42 @@ const Card = ({
   value: string | number;
   icon: React.ReactNode;
   iconBg: string;
+  /** How the figure is made up, e.g. "from 117 contacts · −11 excluded domains". */
   hint: string;
   pressed: boolean;
   onClick: () => void;
-  /** What a click does, for the tooltip. */
+  /** What a click does. */
   action: string;
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-pressed={pressed}
-    title={`${hint}\n${action}`}
-    className={`bg-white rounded-lg shadow-sm border px-3 py-2.5 flex items-center gap-3 min-w-0 text-left transition hover:border-indigo-300 hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-      pressed ? 'border-indigo-400 ring-1 ring-indigo-400' : 'border-slate-100'
-    }`}
-  >
-    <div className={`w-8 h-8 shrink-0 rounded-md flex items-center justify-center ${iconBg}`}>{icon}</div>
-    <div className="min-w-0 flex-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs text-slate-500 font-medium truncate">{label}</p>
-        <p className="text-lg font-bold text-slate-900 leading-tight tabular-nums">{value}</p>
+}) {
+  const tip = useId();
+  return (
+    <div className="group relative min-w-0">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={pressed}
+        aria-describedby={tip}
+        className={`w-full bg-white rounded-2xl shadow-kpi border px-3 py-2.5 flex items-center gap-3 min-w-0 text-left transition hover:shadow-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+          pressed ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200/80 hover:border-slate-300'
+        }`}
+      >
+        <div className={`w-8 h-8 shrink-0 rounded-md flex items-center justify-center ${iconBg}`}>{icon}</div>
+        <div className="min-w-0 flex-1 flex items-baseline justify-between gap-2">
+          <p className="text-xs text-slate-500 font-medium truncate">{label}</p>
+          <p className="text-lg font-bold text-slate-900 leading-tight tabular-nums">{value}</p>
+        </div>
+      </button>
+      <div
+        id={tip}
+        role="tooltip"
+        className="pointer-events-none invisible absolute inset-x-0 top-full z-30 mt-2 rounded-[10px] border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-700 opacity-0 shadow-popover transition-opacity group-hover:visible group-hover:opacity-100 group-has-[:focus-visible]:visible group-has-[:focus-visible]:opacity-100"
+      >
+        <p>{hint}</p>
+        <p className="mt-0.5 text-xs text-slate-500">{action}</p>
       </div>
-      <p className="text-[11px] text-slate-500 truncate">{hint}</p>
     </div>
-  </button>
-);
+  );
+}
 
 export default function KPISection(p: Props) {
   // A click selects that card's people; clicking the selected card (or Total People) shows everyone again.

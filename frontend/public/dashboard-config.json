@@ -2,6 +2,7 @@
   "iosenseApiUrl": "http://10.102.120.46:3002",
   "iosenseOrganisation": "http://10.102.120.46",
   "chamberPageUrl": "http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}",
+  "planPageUrl": "",
   "devices": [
     { "devID": "LGPLC_J1", "name": "Chamber 01" },
     { "devID": "LGPLC_K1", "name": "Chamber 04" },

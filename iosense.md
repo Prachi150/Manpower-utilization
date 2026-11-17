@@ -136,6 +136,7 @@ The device list (`GET /api/account/devices?projection=devID,devName`, recorded a
 - **`Non_Chamber_Tests` answers `testLogs`:** 518 tests from 1 Aug to 29 Oct 2026, more than any chamber. It is included; if it fails, the page names it in a notice and shows the rest.
 - The RTMS tables (`CUSTOM_TABLE03`) are read with getRows3 (§2.3). Clones, `Dummy_Chamber_*` (`CUSTOM_SECTIONS_01`: Test Name, Start/End Time, In Progress, Error, Idel; no person) and product devices are not real chambers and are ignored.
 - Device page link (each test in a person's popup): `http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}`.
+- Waiting-approval links (person's popup): a result report opens its PDF from Result_Plan D2 (`http://10.102.120.46:9000/faclonreports/test-plan-report-<planId>.pdf`; most recorded rows have one, the rest hold "."). A test plan opens Test_Plan D1 when it holds a web link (empty in all recorded rows), else `planPageUrl` with `{planId}` replaced. LG's RTMS plan page address is not known yet, so `planPageUrl` ships empty and plans show no link.
 
 ## 4. Status rule
 
@@ -169,6 +170,7 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
   "iosenseApiUrl": "http://10.102.120.46:3002",
   "iosenseOrganisation": "http://10.102.120.46",
   "chamberPageUrl": "http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}",
+  "planPageUrl": "",
   "devices": [{ "devID": "LGPLC_J1", "name": "Chamber 01" }, "… all 13 from §3 …"],
   "people": {
     "includeEmailDomains": [],

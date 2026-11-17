@@ -1,5 +1,5 @@
 import { ACTIVITY_KINDS } from '@/lib/rtms';
-import { fmtDateTime, fmtDay, fmtSpan } from '@/lib/format';
+import { fmtDateTime, fmtDay, fmtSpan, fmtTestType } from '@/lib/format';
 import type { Activity, PendingApproval, Test } from '@/types/workforce';
 
 /* Compact rows for the person popup's list: one line of title, one line of details. */
@@ -34,9 +34,20 @@ const Row = ({ dot, title, aside, children, tone }: { dot: string; title: string
 
 const Sep = () => <span aria-hidden>·</span>;
 
+/** The RTMS test plan number (Test_Plan D0), labelled so it reads as an ID. */
+const PlanId = ({ id }: { id: string }) => (
+  <>
+    <Sep />
+    <span>
+      Plan ID <span className="font-mono text-[11px] text-slate-600">{id}</span>
+    </span>
+  </>
+);
+
 /** A test: when, which chamber (linked to its IOsense page), type and part. */
 export function TestRow({ test, dot, deviceUrl }: { test: Test; dot: string; deviceUrl: string | null }) {
-  const part = [test.partName, test.partNumber].filter(Boolean).join(' ');
+  // "Door gasket (MDS00000303)", or whichever of the two is known.
+  const part = test.partName && test.partNumber ? `${test.partName} (${test.partNumber})` : test.partName || test.partNumber;
   return (
     <Row dot={dot} title={test.testName} aside={fmtSpan(test.end - test.start)}>
       <span>{when(test)}</span>
@@ -55,19 +66,14 @@ export function TestRow({ test, dot, deviceUrl }: { test: Test; dot: string; dev
         <span>{test.deviceName}</span>
       )}
       <Sep />
-      <span>{test.testType}</span>
+      <span>{fmtTestType(test.testType)}</span>
       {part && (
         <>
           <Sep />
           <span>{part}</span>
         </>
       )}
-      {test.planId && (
-        <>
-          <Sep />
-          <span className="font-mono text-[11px] text-slate-400">{test.planId}</span>
-        </>
-      )}
+      {test.planId && <PlanId id={test.planId} />}
     </Row>
   );
 }
@@ -89,18 +95,14 @@ export function ActivityRow({ item, dot }: { item: Activity; dot: string }) {
           <span className={item.kind.endsWith('Approval') ? 'font-medium text-amber-800' : ''}>{item.detail}</span>
         </>
       )}
-      {item.planId && item.planId !== item.title && (
-        <>
-          <Sep />
-          <span className="font-mono text-[11px] text-slate-400">{item.planId}</span>
-        </>
-      )}
+      {item.planId && item.planId !== item.title && <PlanId id={item.planId} />}
     </Row>
   );
 }
 
-/** A plan or report waiting now at this person's stage, and for how long. */
-export function PendingRow({ item, now }: { item: PendingApproval; now: number }) {
+/** A plan or report waiting now at this person's stage, and for how long; linked to the plan or report when known. */
+export function PendingRow({ item, now, url }: { item: PendingApproval; now: number; url: string | null }) {
+  const what = item.kind === 'plan' ? 'plan' : 'report';
   const days = item.since != null ? Math.max(0, Math.floor((now - item.since) / DAY)) : null;
   return (
     <Row dot="bg-amber-500" tone="amber" title={item.title} aside={days ? `${days} day${days === 1 ? '' : 's'}` : undefined}>
@@ -113,10 +115,19 @@ export function PendingRow({ item, now }: { item: PendingApproval; now: number }
           <span>Waiting since {fmtDay(item.since)}</span>
         </>
       )}
-      {item.planId && (
+      {item.planId && <PlanId id={item.planId} />}
+      {url && (
         <>
           <Sep />
-          <span className="font-mono text-[11px] text-slate-400">{item.planId}</span>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-indigo-600 hover:underline"
+            aria-label={`Open the ${what} ${item.title}`}
+          >
+            Open {what} ↗
+          </a>
         </>
       )}
     </Row>

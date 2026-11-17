@@ -57,7 +57,7 @@ export function PeopleFilter({ people, search, onSearch, selected, onSelect }: P
         value={search}
         onChange={(e) => onSearch(e.target.value)}
         onFocus={show}
-        className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-lg shadow-card text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
       />
       <button
         onClick={() => (open ? setOpen(false) : show())}
@@ -70,7 +70,7 @@ export function PeopleFilter({ people, search, onSearch, selected, onSelect }: P
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-40 flex flex-col">
+        <div className="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-popover z-40 flex flex-col">
           <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100">
             <span className="text-xs font-semibold text-slate-700">Select inspectors</span>
             <button
@@ -79,7 +79,7 @@ export function PeopleFilter({ people, search, onSearch, selected, onSelect }: P
                 onSelect([]);
                 setOpen(false);
               }}
-              className="text-[11px] text-indigo-600 hover:underline"
+              className="text-[11px] font-medium text-blue-600 hover:underline"
             >
               Clear all
             </button>
@@ -88,12 +88,12 @@ export function PeopleFilter({ people, search, onSearch, selected, onSelect }: P
             {people
               .filter((p) => matchesSearch(p, search))
               .map((p) => (
-                <label key={p.id} className="flex items-center gap-3 px-3 py-2 hover:bg-slate-50 cursor-pointer">
+                <label key={p.id} className="flex items-center gap-3 px-3 py-2 hover:bg-slate-100 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={pending.includes(p.id)}
                     onChange={() => setPending((prev) => (prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]))}
-                    className="accent-indigo-600 w-4 h-4 rounded"
+                    className="accent-blue-600 w-4 h-4 rounded"
                   />
                   <span className={`w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-semibold shrink-0 ${avatarColor(p.id)}`}>
                     {p.initials}
@@ -103,7 +103,7 @@ export function PeopleFilter({ people, search, onSearch, selected, onSelect }: P
               ))}
           </div>
           <div className="flex gap-2 px-3 py-2 border-t border-slate-100">
-            <button onClick={() => setOpen(false)} className="flex-1 py-1.5 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50">
+            <button onClick={() => setOpen(false)} className="flex-1 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50">
               Cancel
             </button>
             <button
@@ -111,7 +111,7 @@ export function PeopleFilter({ people, search, onSearch, selected, onSelect }: P
                 onSelect(pending);
                 setOpen(false);
               }}
-              className="flex-1 py-1.5 rounded-md bg-indigo-600 text-white text-xs hover:bg-indigo-700"
+              className="flex-1 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
             >
               Apply
             </button>
@@ -138,7 +138,7 @@ export function DepartmentFilter({ departments, selected, onChange }: Department
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex items-center gap-2 bg-white border border-slate-200 rounded-md px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
+        className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg shadow-card px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
       >
         <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden>
           <circle cx="12" cy="8" r="4" />
@@ -150,18 +150,18 @@ export function DepartmentFilter({ departments, selected, onChange }: Department
         </svg>
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-xl shadow-xl z-40">
+        <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-xl shadow-popover z-40">
           <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100">
             <span className="text-xs font-semibold text-slate-700">Department</span>
-            <button onClick={() => onChange([])} className="text-[11px] text-indigo-600 hover:underline">
+            <button onClick={() => onChange([])} className="text-[11px] font-medium text-blue-600 hover:underline">
               Clear all
             </button>
           </div>
           <div className="py-1 max-h-72 overflow-auto thin-scroll">
             {departments.length === 0 && <p className="px-3 py-2 text-xs text-slate-500">No departments in this range</p>}
             {departments.map((d) => (
-              <label key={d} className="flex items-center gap-3 px-3 py-2 hover:bg-slate-50 cursor-pointer">
-                <input type="checkbox" checked={selected.includes(d)} onChange={() => toggle(d)} className="accent-indigo-600 w-4 h-4 rounded" />
+              <label key={d} className="flex items-center gap-3 px-3 py-2 hover:bg-slate-100 cursor-pointer">
+                <input type="checkbox" checked={selected.includes(d)} onChange={() => toggle(d)} className="accent-blue-600 w-4 h-4 rounded" />
                 <span className="text-xs text-slate-700">{d}</span>
               </label>
             ))}

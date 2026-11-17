@@ -153,6 +153,7 @@ export const TABLES: Record<string, ReturnType<typeof row>[]> = {
     row('Result_Plan', 'rp-1', T0 + 8 * H, {
       D0: 'RES_TEST_1', D1: 'LG_REL_TEST_P2', D4: T0 + 8 * H, D6: 'HOD', D7: { HOD: [{ email: 'deepa.shah@lab.example', name: 'x' }] },
       D8: 'asha.verma@lab.example', D10: 'Compressor', D13: 'Compressor endurance plan',
+      D2: 'http://10.102.120.46:9000/faclonreports/test-plan-report-LG_REL_TEST_P2.pdf',
     }),
   ],
   Result_Plan_Approval: [

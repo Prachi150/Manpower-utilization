@@ -13,6 +13,8 @@ export interface RuntimeConfig {
   iosenseOrganisation: string;
   /** A device's IOsense page; {devID} is replaced. Empty = no links. */
   chamberPageUrl: string;
+  /** A test plan's RTMS page, for plans waiting on approval; {planId} is replaced. Empty = no links. */
+  planPageUrl: string;
   devices: Device[];
   people: PeopleConfig & { excludeEmailDomains: string[]; inspectorDepartments: string[]; showEveryone: boolean };
   /** Credit RTMS work (approvals, result uploads, plans) and show approvals waiting on people. */
@@ -31,6 +33,7 @@ export const DEFAULT_CONFIG: RuntimeConfig = {
   iosenseApiUrl: 'http://10.102.120.46:3002',
   iosenseOrganisation: 'http://10.102.120.46',
   chamberPageUrl: 'http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}',
+  planPageUrl: '',
   devices: [
     { devID: 'LGPLC_J1', name: 'Chamber 01' },
     { devID: 'LGPLC_K1', name: 'Chamber 04' },
@@ -84,6 +87,7 @@ export function parseConfig(json: unknown): RuntimeConfig {
     iosenseApiUrl: text(j.iosenseApiUrl, d.iosenseApiUrl).replace(/\/+$/, ''),
     iosenseOrganisation: text(j.iosenseOrganisation, d.iosenseOrganisation),
     chamberPageUrl: typeof j.chamberPageUrl === 'string' ? j.chamberPageUrl.trim() : d.chamberPageUrl,
+    planPageUrl: typeof j.planPageUrl === 'string' ? j.planPageUrl.trim() : d.planPageUrl,
     devices: devices.length ? devices : d.devices,
     people: {
       includeEmailDomains: list(p.includeEmailDomains, d.people.includeEmailDomains),
@@ -116,9 +120,14 @@ export function loadRuntimeConfig(): Promise<RuntimeConfig> {
 /** Settings loaded so far (the defaults until loadRuntimeConfig resolves). */
 export const runtimeConfig = (): RuntimeConfig => current;
 
-/** A device's IOsense page, or null when no address is configured. Only http(s) addresses are used. */
-export function devicePageUrl(devID: string): string | null {
-  const template = current.chamberPageUrl;
+/** Fills a page address template, or null when none is configured. Only http(s) addresses are used. */
+function pageUrl(template: string, key: string, value: string): string | null {
   if (!/^https?:\/\//i.test(template)) return null;
-  return template.replace(/\{devID\}/g, encodeURIComponent(devID));
+  return template.split(`{${key}}`).join(encodeURIComponent(value));
 }
+
+/** A device's IOsense page, or null when no address is configured. */
+export const devicePageUrl = (devID: string) => pageUrl(current.chamberPageUrl, 'devID', devID);
+
+/** A test plan's RTMS page, or null when no address is configured. */
+export const planPageUrl = (planId: string) => pageUrl(current.planPageUrl, 'planId', planId);

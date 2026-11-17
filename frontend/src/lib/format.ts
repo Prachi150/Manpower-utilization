@@ -30,6 +30,13 @@ export function rangeLabel(r: { start: Date; end: Date; presetLabel: string }): 
   return `${r.presetLabel} · ${fmtDay(r.start.getTime())}${same ? '' : ` – ${fmtDay(r.end.getTime())}`}`;
 }
 
+/** A test type as stored in LG's test logs, written for people: "testPlan" → "Test Plan"; "MP" and "Reliability" stay. */
+export const fmtTestType = (raw: string) =>
+  raw
+    .trim()
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\b[a-z]/g, (c) => c.toUpperCase());
+
 /** A stable avatar colour per person. */
 const AVATAR = ['bg-pink-500', 'bg-emerald-600', 'bg-orange-500', 'bg-indigo-500', 'bg-purple-500', 'bg-rose-500', 'bg-cyan-600', 'bg-teal-600', 'bg-blue-500', 'bg-violet-500', 'bg-fuchsia-500', 'bg-lime-600', 'bg-amber-600'];
 export function avatarColor(id: string): string {

@@ -92,12 +92,25 @@ test('everyone in the lab list has a card, grouped by department; summary figure
   await openSignedIn(page);
 
   await expect(kpi(page, 'Total People')).toHaveText('9');
-  // The card says how the contact list became the people: the vendor contact is left out, Meera's two records merge.
-  await expect(page.getByText('from 11 contacts · −1 outside included domains · −1 duplicate')).toBeVisible();
-  // Each card's line carries a figure, not a description.
-  await expect(page.getByText('89% of people have work in this range')).toBeVisible();
-  await expect(page.getByText('held by 2 people · oldest 10 days')).toBeVisible();
-  await expect(page.getByText('across 4 people with tests')).toBeVisible();
+  // Each card's tooltip (hover or keyboard focus) says how its figure is made up and what a click does: the vendor
+  // contact is left out, Meera's two records merge. The line is not on the card itself.
+  const tips: [string, string, string][] = [
+    ['Total People', 'from 11 contacts · −1 outside included domains · −1 duplicate', 'Click to show everyone'],
+    ['Active People', '89% of people have work in this range', 'Click to show only people with tests, approvals or uploads in this range'],
+    ['Waiting Approvals', 'held by 2 people · oldest 10 days', 'Click to show only people with approvals waiting on them'],
+    ['Average Utilization', 'across 4 people with tests', 'Click to show only people with tests in this range'],
+  ];
+  for (const [label, hint, action] of tips) {
+    const cardButton = page.getByRole('button', { name: new RegExp(`^${label}`) });
+    await expect(cardButton).not.toContainText(hint);
+    await expect(cardButton).toHaveAccessibleDescription(`${hint} ${action}`);
+    await cardButton.hover();
+    await expect(page.getByRole('tooltip').filter({ hasText: hint })).toBeVisible();
+  }
+  await page.mouse.move(0, 0);
+  await page.getByRole('button', { name: /^Total People/ }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('tooltip').filter({ hasText: '89% of people' })).toBeVisible();
   // No decorative sidebar, no live badge.
   await expect(page.locator('aside')).toHaveCount(0);
   await expect(page.getByText('IOsense live')).toHaveCount(0);
@@ -145,7 +158,9 @@ test('everyone in the lab list has a card, grouped by department; summary figure
     await expect(c).toContainText('time with tests running');
   }
   await expect(card(page, 'Sunil Mehta')).toContainText('15.5 h / 24 h');
-  await expect(card(page, 'Ravi')).toContainText('Test plans requested1');
+  // Cards count approvals only; Ravi's plan request is in his popup.
+  await expect(card(page, 'Ravi')).toContainText('None in this range');
+  await expect(card(page, 'Ravi')).not.toContainText('Test plans requested');
   // Only Scheduled, In Progress and Completed are shown.
   const meera = card(page, 'Meera Iyer');
   await expect(meera.getByRole('button', { name: /^Expand / })).toHaveCount(3);
@@ -271,7 +286,9 @@ test('people outside the chambers: approvals waiting on them, approvals given an
   await expect(deepa).toContainText('Waiting for their approval2');
   await expect(deepa).toContainText('Test plans approved1');
   await expect(deepa).toContainText('View all work · 0 tests · 3 other items');
-  await expect(card(page, 'Neha Rao')).toContainText('Results uploaded1');
+  // Uploads are not approvals: Neha Rao's card shows none; her upload is in her popup.
+  await expect(card(page, 'Neha Rao')).toContainText('None in this range');
+  await expect(card(page, 'Neha Rao')).toContainText('1 other item');
   await expect(card(page, 'Kiran Das')).toContainText('Waiting for their approval1');
   // The Waiting Approvals card shows only the people approvals are waiting on; clicking it again shows everyone.
   const waitingCard = page.getByRole('button', { name: /^Waiting Approvals/ });
@@ -292,6 +309,15 @@ test('people outside the chambers: approvals waiting on them, approvals given an
   await expect(waiting.locator('article').nth(0)).toContainText('Stage: HOD');
   await expect(waiting.locator('article').nth(1)).toContainText('Door gasket reliability plan');
   await expect(waiting.locator('article').nth(1)).toContainText('Stage: Product Incharge');
+  // The report opens its PDF (Result_Plan D2); the plan, with no file link, opens its page from planPageUrl.
+  await expect(waiting.getByRole('link', { name: 'Open the report Compressor endurance plan' })).toHaveAttribute(
+    'href',
+    'http://10.102.120.46:9000/faclonreports/test-plan-report-LG_REL_TEST_P2.pdf',
+  );
+  await expect(waiting.getByRole('link', { name: 'Open the plan Door gasket reliability plan' })).toHaveAttribute(
+    'href',
+    'http://rtms.example/plans?planId=LG_REL_TEST_P1',
+  );
   // Each section is an accordion: its header collapses and expands it.
   const waitingHeader = waiting.getByRole('button', { name: /Waiting for approval/ });
   await expect(waitingHeader).toHaveAttribute('aria-expanded', 'true');

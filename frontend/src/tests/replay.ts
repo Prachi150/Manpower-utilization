@@ -66,13 +66,14 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
 }
 
 /**
- * The shipped dashboard-config.json, with the made-up people's domain and QA Lab counted as an
- * inspector department, so the tests exercise the real settings file.
+ * The shipped dashboard-config.json, with the made-up people's domain, QA Lab counted as an
+ * inspector department and a made-up plan page, so the tests exercise the real settings file.
  */
 export async function useTestConfig(page: Page) {
   const shipped = JSON.parse(readFileSync(join(__dirname, '..', '..', 'public', 'dashboard-config.json'), 'utf8'));
   shipped.people.includeEmailDomains = ['lab.example'];
   shipped.people.inspectorDepartments = ['QA Lab'];
+  shipped.planPageUrl = 'http://rtms.example/plans?planId={planId}';
   await page.route('**/dashboard-config.json', (route) => route.fulfill({ json: shipped }));
 }
 

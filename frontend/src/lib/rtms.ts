@@ -34,6 +34,12 @@ export const ACTIVITY_KINDS: { key: ActivityKind; label: string; short: string }
 
 const col = (r: RawTableRow, c: string) => r.data?.[c];
 
+/** A web link from a cell (Test_Plan D1 file link, Result_Plan D2 report link); anything else is ignored. */
+const webLink = (v: unknown) => {
+  const s = clean(v);
+  return /^https?:\/\//i.test(s) ? s : undefined;
+};
+
 /** Epoch ms from a number, a numeric string (D7, D4 are epoch ms) or an ISO string. */
 function time(v: unknown): number | null {
   const n = num(v);
@@ -125,7 +131,7 @@ export function toRtmsWork(rows: RtmsRows): { activities: Activity[]; pending: P
   approvals('resultApproval', rows.resultPlanApproval);
 
   /** Approvers of the row's current stage, unless that stage is already approved or the row is closed. */
-  const waitingAt = (r: RawTableRow, kind: 'plan' | 'result', stageCol: string, stagesCol: string, statusCol: string, title: string, planId: string, reached: number | null) => {
+  const waitingAt = (r: RawTableRow, kind: 'plan' | 'result', stageCol: string, stagesCol: string, statusCol: string, title: string, planId: string, reached: number | null, link?: string) => {
     const id = clean(col(r, 'D0'));
     const stage = clean(col(r, stageCol));
     if (!stage || norm(stage) === 'none' || CLOSED.test(clean(col(r, statusCol)))) return;
@@ -133,7 +139,7 @@ export function toRtmsWork(rows: RtmsRows): { activities: Activity[]; pending: P
     if (approvedStages.has(`${key}|${norm(stage)}`)) return;
     const since = lastApproval.get(key) ?? reached;
     for (const email of new Set(stageMap(col(r, stagesCol)).get(norm(stage)) ?? [])) {
-      pending.push({ id: `${kind}:${r._id}:${norm(email)}`, item: `${kind}:${r._id}`, kind, title, planId: planId || undefined, stage, since, who: email });
+      pending.push({ id: `${kind}:${r._id}:${norm(email)}`, item: `${kind}:${r._id}`, kind, title, planId: planId || undefined, stage, since, who: email, link });
     }
   };
 
@@ -143,7 +149,7 @@ export function toRtmsWork(rows: RtmsRows): { activities: Activity[]; pending: P
     const item = { title: clean(col(r, 'D2')) || id || 'Unnamed plan', planId: id || undefined, detail: clean(col(r, 'D4')) || undefined };
     add('planRequested', r, at, col(r, 'D21'), item);
     add('planOperator', r, at, col(r, 'D20'), item);
-    waitingAt(r, 'plan', 'D14', 'D19', 'D13', item.title, id, at);
+    waitingAt(r, 'plan', 'D14', 'D19', 'D13', item.title, id, at, webLink(col(r, 'D1')));
   }
   for (const r of rows.resultPlan ?? []) {
     const id = clean(col(r, 'D0'));
@@ -151,7 +157,7 @@ export function toRtmsWork(rows: RtmsRows): { activities: Activity[]; pending: P
     const title = clean(col(r, 'D13')) || id || 'Unnamed result report';
     const planId = clean(col(r, 'D1'));
     add('resultRequested', r, at, col(r, 'D8'), { title, planId: planId || undefined, detail: clean(col(r, 'D10')) || undefined });
-    waitingAt(r, 'result', 'D6', 'D7', 'D5', title, planId, at);
+    waitingAt(r, 'result', 'D6', 'D7', 'D5', title, planId, at, webLink(col(r, 'D2')));
   }
   for (const r of rows.resultUpload ?? []) {
     const planId = clean(col(r, 'D1'));

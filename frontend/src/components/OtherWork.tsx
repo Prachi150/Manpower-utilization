@@ -1,13 +1,16 @@
 import { ACTIVITY_KINDS } from '@/lib/rtms';
 import type { PersonSummary } from '@/types/workforce';
 
-/** RTMS work on a card: approvals waiting on the person now, then counts per kind in the range. */
+/** Approval kinds the card counts; uploads and plan requests are listed in the person's popup. */
+const APPROVALS = ACTIVITY_KINDS.filter((k) => k.key === 'planApproval' || k.key === 'resultApproval');
+
+/** Approvals on a card: those waiting on the person now, then approvals given in the range. */
 export default function OtherWork({ summary }: { summary: PersonSummary }) {
-  const kinds = ACTIVITY_KINDS.filter((k) => summary.activityCounts[k.key]);
+  const kinds = APPROVALS.filter((k) => summary.activityCounts[k.key]);
   const waiting = summary.waiting.length;
   return (
     <div className="mt-4">
-      <p className="text-xs font-semibold text-slate-700 mb-2">Approvals &amp; RTMS work</p>
+      <p className="text-xs font-semibold text-slate-700 mb-2">Approvals</p>
       {waiting > 0 && (
         <p className="mb-1 flex items-center justify-between rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
           <span>Waiting for their approval</span>
