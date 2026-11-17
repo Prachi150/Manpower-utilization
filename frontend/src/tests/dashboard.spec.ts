@@ -2,7 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { atFixedNow, GOOD_SSO, openSignedIn, replayIOsense, useTestConfig } from './replay';
 
 /*
- * Expected for Today (2 Nov 2026, IST), from fixtures/iosense.ts. Everyone in the lab list is shown, by department:
+ * Expected for Today (2 Nov 2026, IST), from fixtures/iosense.ts. Everyone in the lab list has a card, by department;
+ * the dashboard opens on Active People (everyone but Vikram), and Total People shows all of them:
  *   Engineer     Neha Gupta    operator of a plan uploaded today            (RTMS only)
  *                Neha Rao      uploaded results today                       (RTMS only)
  *   HOD          Deepa Shah    approved a plan today; 2 waiting (plan P1, report RES_TEST_1)
@@ -118,6 +119,11 @@ test('everyone in the lab list has a card, grouped by department; summary figure
   await expect(kpi(page, 'Waiting Approvals')).toHaveText('3');
   await expect(kpi(page, 'Average Utilization')).toHaveText('56%');
 
+  // It opens on Active People: Vikram, with nothing in the range, shows only under Total People.
+  await expect(page.getByRole('button', { name: /^Active People/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('h3')).toHaveText(['Neha Gupta', 'Neha Rao', 'Deepa Shah', 'Asha Verma', 'Kiran Das', 'Meera Iyer', 'Sunil Mehta', 'Ravi']);
+  await expect(card(page, 'Vikram Singh')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Total People/ }).click();
   const names = await page.locator('h3').allTextContents();
   expect(names).toEqual(['Neha Gupta', 'Neha Rao', 'Deepa Shah', 'Asha Verma', 'Kiran Das', 'Vikram Singh', 'Meera Iyer', 'Sunil Mehta', 'Ravi']);
   const sections = await page.locator('main section[aria-label^="Department "] > h2').allTextContents();
@@ -178,6 +184,10 @@ test('the Unmatched names notice lists each raw value with its test count, never
   await openSignedIn(page);
   const notice = page.getByRole('region', { name: 'Unmatched names' });
   await expect(notice).toContainText('4 names could not be tied to one person, so 7 items are not on any card');
+  // It sits below the people, not above the summary cards.
+  const noticeTop = (await notice.boundingBox())!.y;
+  expect(noticeTop).toBeGreaterThan((await page.locator('h3').last().boundingBox())!.y);
+  expect(noticeTop).toBeGreaterThan((await page.getByRole('button', { name: /^Total People/ }).boundingBox())!.y);
   // One line by default; the table opens on demand.
   await expect(notice.locator('table')).toHaveCount(0);
   await notice.getByRole('button', { name: /Show/ }).click();
@@ -199,12 +209,16 @@ test('Department filter and search by name or email', async ({ page }) => {
   await openSignedIn(page);
   await page.getByRole('button', { name: 'All Departments' }).click();
   await page.getByRole('checkbox', { name: 'QA Lab' }).check();
-  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
+  // Active People is picked from the start; the figures are those of the department.
+  const activeCard = page.getByRole('button', { name: /^Active People/ });
+  await expect(activeCard).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
   await expect(kpi(page, 'Total People')).toHaveText('3');
   await expect(kpi(page, 'Active People')).toHaveText('2');
   await expect(kpi(page, 'Waiting Approvals')).toHaveText('1');
   // The cards filter the people below; their figures stay those of the department.
-  const activeCard = page.getByRole('button', { name: /^Active People/ });
+  await page.getByRole('button', { name: /^Total People/ }).click();
+  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
   await activeCard.click();
   await expect(activeCard).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
@@ -270,7 +284,10 @@ test('if the bench-test device or an RTMS table fails, a notice names it and the
   const status = page.getByRole('status').filter({ hasText: 'could not be loaded' });
   await expect(status).toContainText('Bench tests could not be loaded, so its tests are missing: Internal server error');
   await expect(status).toContainText('RTMS table Result_Upload could not be loaded, so its approvals and uploads are missing');
-  // Ravi still has his plan request; Sunil (bench only) and Neha Rao (uploads only) have nothing left.
+  // Ravi still has his plan request; Sunil (bench only) and Neha Rao (uploads only) have nothing left, so they
+  // show only under Total People.
+  await expect(card(page, 'Sunil Mehta')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Total People/ }).click();
   await expect(card(page, 'Ravi')).toContainText('No tests in this range');
   await expect(card(page, 'Sunil Mehta')).toContainText('None in this range');
   await expect(kpi(page, 'Active People')).toHaveText('6');

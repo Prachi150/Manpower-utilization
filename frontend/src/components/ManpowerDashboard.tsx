@@ -59,7 +59,8 @@ export default function ManpowerDashboard() {
   const [search, setSearch] = useState('');
   const [personIds, setPersonIds] = useState<string[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
-  const [cardFilter, setCardFilter] = useState<CardFilter>(null);
+  // The dashboard opens on Active People: people with work in the range. Total People shows everyone.
+  const [cardFilter, setCardFilter] = useState<CardFilter>('active');
   // Department sections are accordions: all open at first.
   const [collapsedDepts, setCollapsedDepts] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<PersonSummary | null>(null);
@@ -84,6 +85,8 @@ export default function ManpowerDashboard() {
   }, [people]);
   const kpi = totals(filteredPeople);
   const filtered = !!(search || personIds.length || departments.length || cardFilter);
+  // Only the opening Active People pick is set: the range has no work in it.
+  const noWork = cardFilter === 'active' && !search && !personIds.length && !departments.length;
   const clearFilters = () => {
     setSearch('');
     setPersonIds([]);
@@ -141,7 +144,6 @@ export default function ManpowerDashboard() {
                 </div>
               )}
               <DataNotices notices={view.notices} />
-              <UnmatchedNames names={view.unmatched} />
 
               <KPISection
                 total={kpi.totalPeople}
@@ -161,9 +163,9 @@ export default function ManpowerDashboard() {
                   <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
                     {filtered ? (
                       <>
-                        No one matches these filters.{' '}
+                        {noWork ? 'No one has tests, approvals or uploads in this range.' : 'No one matches these filters.'}{' '}
                         <button onClick={clearFilters} className="font-medium text-indigo-600 hover:underline">
-                          Clear filters
+                          {noWork ? 'Show everyone' : 'Clear filters'}
                         </button>
                       </>
                     ) : (
@@ -231,6 +233,7 @@ export default function ManpowerDashboard() {
                   </>
                 )}
               </div>
+              <UnmatchedNames names={view.unmatched} />
             </>
           ) : null}
         </main>

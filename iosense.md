@@ -211,7 +211,7 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 | Total / Active People | Total = everyone shown after filters. Active = a test overlapping the range or RTMS work in the range. Replaces Total / Active Inspectors. |
 | Average utilization | Mean over people with tests in the range (people with only RTMS work have no test time). |
 | Waiting Approvals | Plans and result reports at a stage now, counted once each (§2.3). |
-| Summary cards | Each card filters the people below (Active: with work in the range; Waiting: approvals waiting on them; Utilization: with tests); Total People shows everyone. Figures reflect Department / search filters only. Replaces the "Only people with work" box. The decorative sidebar and the "IOsense live" badge were removed at the user's request (2 Nov). |
+| Summary cards | Each card filters the people below (Active: with work in the range; Waiting: approvals waiting on them; Utilization: with tests); Total People shows everyone. The dashboard opens on Active People (17 Nov). Figures reflect Department / search filters only. Replaces the "Only people with work" box. The decorative sidebar and the "IOsense live" badge were removed at the user's request (2 Nov). |
 | Department sections | Accordions: each department heading collapses or expands its cards (all open at first); "Collapse all" / "Expand all" above the list. |
 | Utilization | Coverage: union of the person's test spans within the range ÷ the range's hours, labelled "time with tests running". One function, so Effort can replace it. |
 | Statuses | Scheduled, In Progress, Completed only (rule in §4). Not Started, Downtime and Cancelled stay hidden until LG defines them; config-driven. |
@@ -220,7 +220,7 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 | Bench tests | Included; a failure becomes a notice and the rest loads. |
 | App | Separate static app on port 8426 (8425 until 12 Nov; changed at the user's request), packaged and deployed like Chamber Utilisation (`DEPLOY-LG.md`). Sign-in only from `?token=` (or `#token=`) in the address, changed from `#sso=` on 5 Nov at the user's request to match IOsense; no sign-in form. Port 8425 must be opened on LG's server firewall. |
 | Person popup | Clicking a card opens a popup over the dashboard (replaces the full-page task board, 2 Nov) listing the person's work in sections: Waiting for approval, a section per test status, then Approvals given, Results uploaded, Plans & reports. Newest first (waiting: oldest first), "Show more" paging per section, each section an accordion (all open at first; its header collapses or expands it), search; sections the person has nothing in are left out; each test links to its device page. Esc, ✕ or a click outside closes it. |
-| Name matching | Unmatched names notice always visible (raw value + test count); `people.aliases` empty; never guess. |
+| Name matching | Unmatched names notice always visible, below the people (17 Nov) (raw value + test count); `people.aliases` empty; never guess. |
 
 Still open with LG: what Not Started, Downtime and Cancelled mean and where they are recorded; whether an Effort-based utilization (with hours per test, approval and upload) is wanted later; whether 51 people with Department "Not set" should get one.
 

@@ -33,7 +33,7 @@ export function UnmatchedNames({ names }: { names: UnmatchedName[] }) {
   if (!names.length) return null;
   const items = names.reduce((s, n) => s + n.tests, 0);
   return (
-    <section aria-label="Unmatched names" className="mb-3 rounded-lg border border-amber-200 bg-amber-50">
+    <section aria-label="Unmatched names" className="mt-6 rounded-lg border border-amber-200 bg-amber-50">
       <button
         type="button"
         onClick={() => setOpen(!open)}
