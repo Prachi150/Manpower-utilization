@@ -81,7 +81,7 @@ After sign-in, the page shows the four summary cards (Total People, Active Peopl
 - **`#token=<SSO token>` also works.** The part after `#` is never sent to a web server. With `?token=`, the token does reach the web server: `serve.mjs` keeps no request log and the token works only once, but if you host the site with nginx, its access log records the address.
 - **The older `#sso=` and `?sso=` forms no longer work.** Update any links that use them.
 - **An SSO token works only once.** Each new sign-in needs a new token.
-- **The session belongs to one browser tab.** Closing the tab, or pressing **Sign out**, ends it.
+- **The session belongs to one browser tab.** Closing the tab ends it.
 - **Without a token**, or when the session has expired, the page explains how to open it with one and links to IOsense.
 
 ## What the figures mean

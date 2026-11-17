@@ -102,9 +102,6 @@ export default function ManpowerDashboard() {
               <button onClick={data.reload} disabled={data.isRefreshing} className="rounded-md border border-slate-200 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                 {data.isRefreshing ? 'Refreshing…' : 'Refresh'}
               </button>
-              <button onClick={data.signOut} className="font-medium text-slate-600 hover:text-slate-900">
-                Sign out
-              </button>
             </div>
           )}
         </header>

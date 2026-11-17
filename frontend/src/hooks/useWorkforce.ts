@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AuthRequiredError, signIn, signOut, takeTokenFromUrl } from '@/auth/session';
+import { AuthRequiredError, signIn, takeTokenFromUrl } from '@/auth/session';
 import { loadRuntimeConfig } from '@/lib/runtimeConfig';
 import { loadWorkforce } from '@/services/workforceService';
 import type { Range, WorkforceView } from '@/types/workforce';
@@ -94,14 +94,6 @@ export function useWorkforce(range: Range | null) {
     setAttempt((n) => n + 1);
   }, []);
 
-  const leave = useCallback(() => {
-    signOut();
-    setView(null);
-    setError('You signed out.');
-    setSsoError(null);
-    setStatus('signin');
-  }, []);
-
   return {
     view,
     status,
@@ -109,6 +101,5 @@ export function useWorkforce(range: Range | null) {
     isInitialLoad: (status === 'loading' || status === 'starting') && view == null,
     isRefreshing: status === 'loading' && view != null,
     reload,
-    signOut: leave,
   };
 }

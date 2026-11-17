@@ -1,7 +1,7 @@
 'use client';
 
 interface Props {
-  /** Why there is no session: none yet, it expired, the address's token was refused, or the user signed out. */
+  /** Why there is no session: none yet, it expired, or the address's token was refused. */
   reason: string | null;
   /** IOsense web app, where users generate the token. */
   portalUrl: string;

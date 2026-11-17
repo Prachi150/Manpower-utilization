@@ -32,14 +32,6 @@ const setToken = (token: string) => {
   }
 };
 
-export const signOut = () => {
-  try {
-    sessionStorage.removeItem(KEY);
-  } catch {
-    /* nothing to clear */
-  }
-};
-
 /** IOsense error bodies look like {"success":false,"errors":["…"]}, sometimes with HTTP 200. */
 export function iosenseError(json: unknown, fallback: string): string {
   const j = json as { errors?: unknown; message?: unknown } | null;

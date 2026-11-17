@@ -375,7 +375,7 @@ test('the date range picker opens on screen; a preset, typed dates and times cha
   await expect.poll(lastWindow).toEqual({ startTime: '2026-10-28T04:00:00.000Z', endTime: '2026-11-01T18:29:59.999Z' });
 });
 
-test('an expired session says so; a new token in the address signs in again; Sign out clears the session', async ({ page }) => {
+test('an expired session says so; a new token in the address signs in again; there is no Sign out', async ({ page }) => {
   const iosense = await replayIOsense(page);
   await openSignedIn(page);
   iosense.expire();
@@ -386,7 +386,6 @@ test('an expired session says so; a new token in the address signs in again; Sig
   await replayIOsense(page);
   await page.goto(`/?token=${GOOD_SSO}`);
   await expect(card(page, 'Asha Verma')).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(notice).toContainText('You signed out.');
-  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  // Sessions come from IOsense's SSO link and end when the tab closes, so the header offers no Sign out.
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });
