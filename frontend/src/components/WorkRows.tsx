@@ -92,8 +92,9 @@ export function TestRow({ test, dot, deviceUrl }: { test: Test; dot: string; dev
   );
 }
 
-/** RTMS work: what kind, at which stage, when. */
-export function ActivityRow({ item, dot }: { item: Activity; dot: string }) {
+/** RTMS work: what kind, at which stage, when; an approval links its report or plan when known. */
+export function ActivityRow({ item, dot, url }: { item: Activity; dot: string; url?: string | null }) {
+  const what = item.kind === 'planApproval' ? 'plan' : 'report';
   return (
     <Row dot={dot} title={item.title} aside={fmtDateTime(item.at)}>
       <span>{SHORT[item.kind]}</span>
@@ -110,6 +111,20 @@ export function ActivityRow({ item, dot }: { item: Activity; dot: string }) {
         </>
       )}
       {item.planId && item.planId !== item.title && <PlanId id={item.planId} />}
+      {url && (
+        <>
+          <Sep />
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-indigo-600 hover:underline"
+            aria-label={`Open the ${what} ${item.title}`}
+          >
+            Open {what} ↗
+          </a>
+        </>
+      )}
     </Row>
   );
 }

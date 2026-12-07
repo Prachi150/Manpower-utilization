@@ -91,3 +91,30 @@ describe('latestReportLinks', () => {
     expect(links.size).toBe(3);
   });
 });
+
+describe('approval links', () => {
+  const pdf = (n: string) => `http://reports.example/test-plan-report-${n}.pdf`;
+  it('links a result approval to the report it was given on, else the plan’s latest report; a plan approval to the plan file', () => {
+    const { activities } = toRtmsWork({
+      testPlan: [row('tp1', { D0: 'LG_REL_X_1', D1: 'https://files.example/P1.xlsx', D2: 'Plan one' }), row('tp2', { D0: 'LG_REL_X_2', D1: '.', D2: 'Plan two' })],
+      testPlanApproval: [
+        row('pa1', { D0: 'LG_REL_X_1', D1: 'Lab PIC', D3: 'APPROVED', D4: 'a@lab.example' }),
+        row('pa2', { D0: 'LG_REL_X_2', D1: 'Lab PIC', D3: 'APPROVED', D4: 'a@lab.example' }),
+      ],
+      resultPlan: [
+        row('rp1', { D0: 'RES_1', D1: 'LG_REL_X_1', D2: pdf('v1'), D4: T - 48 * H }),
+        row('rp2', { D0: 'RES_2', D1: 'LG_REL_X_1', D2: pdf('v2'), D4: T - 2 * H }),
+        row('rp3', { D0: 'RES_3', D1: 'LG_REL_X_1', D2: '.', D4: T - H }),
+      ],
+      resultPlanApproval: [
+        row('ra1', { D0: 'RES_1', D1: 'HOD', D3: 'APPROVED', D4: 'hod@lab.example' }),
+        row('ra3', { D0: 'RES_3', D1: 'HOD', D3: 'APPROVED', D4: 'hod@lab.example' }),
+      ],
+    });
+    const link = (id: string) => activities.find((a) => a.id.startsWith(`${id}:`))?.link;
+    expect(link('resultApproval:ra1')).toBe(pdf('v1')); // the older report it approved, not the latest
+    expect(link('resultApproval:ra3')).toBe(pdf('v2')); // its row has no PDF: the plan's latest
+    expect(link('planApproval:pa1')).toBe('https://files.example/P1.xlsx');
+    expect(link('planApproval:pa2')).toBeUndefined();
+  });
+});

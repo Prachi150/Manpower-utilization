@@ -116,10 +116,11 @@ export function toRtmsWork(rows: RtmsRows): { activities: Activity[]; pending: P
     for (const email of people) activities.push({ id: `${kind}:${row._id}:${norm(email)}`, kind, at, who: email, ...item });
   };
 
-  const plans = new Map<string, { name: string; part: string }>();
-  for (const r of rows.testPlan ?? []) plans.set(clean(col(r, 'D0')), { name: clean(col(r, 'D2')), part: clean(col(r, 'D4')) });
-  const results = new Map<string, { name: string; planId: string }>();
-  for (const r of rows.resultPlan ?? []) results.set(clean(col(r, 'D0')), { name: clean(col(r, 'D13')), planId: clean(col(r, 'D1')) });
+  const plans = new Map<string, { name: string; part: string; link?: string }>();
+  for (const r of rows.testPlan ?? []) plans.set(clean(col(r, 'D0')), { name: clean(col(r, 'D2')), part: clean(col(r, 'D4')), link: webLink(col(r, 'D1')) });
+  const results = new Map<string, { name: string; planId: string; link?: string }>();
+  for (const r of rows.resultPlan ?? []) results.set(clean(col(r, 'D0')), { name: clean(col(r, 'D13')), planId: clean(col(r, 'D1')), link: webLink(col(r, 'D2')) });
+  const reports = latestReportLinks(rows.resultPlan);
 
   // Approvals given; also which (id, stage) pairs are already approved, and when each id last moved on.
   const approvedStages = new Set<string>();
@@ -137,11 +138,14 @@ export function toRtmsWork(rows: RtmsRows): { activities: Activity[]; pending: P
       }
       const result = kind === 'resultApproval' ? results.get(id) : undefined;
       const title = (kind === 'planApproval' ? plans.get(id)?.name : result?.name) || id || 'Unnamed';
+      const planId = (kind === 'planApproval' ? id : result?.planId) || undefined;
       add(kind, r, at, col(r, 'D4'), {
         title,
-        planId: (kind === 'planApproval' ? id : result?.planId) || undefined,
+        planId,
         stage: stage || undefined,
         detail: status && norm(status) !== APPROVED ? status : undefined,
+        // The report this approval was given on; if its row has no PDF, the plan's latest report.
+        link: kind === 'planApproval' ? plans.get(id)?.link : result?.link ?? (planId ? reports.get(planId) : undefined),
       });
     }
   };

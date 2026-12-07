@@ -70,6 +70,8 @@ export interface Activity {
   detail?: string;
   /** The person value exactly as stored (an email). */
   who: string;
+  /** Approvals given: the result report approved (PDF), or the plan's file, when known. */
+  link?: string;
 }
 
 /** A test plan or result report waiting now at a stage where this person is an approver. */

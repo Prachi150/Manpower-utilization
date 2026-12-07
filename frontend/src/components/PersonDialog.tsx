@@ -123,7 +123,7 @@ export default function PersonDialog({ summary, statuses, rangeLabel, pageSize, 
   }
   for (const c of WORK_SECTIONS) {
     add(c.key, c.label, c.color, activities.some((a) => c.kinds.includes(a.kind)), visibleWork.filter((a) => c.kinds.includes(a.kind)), (a) => (
-      <ActivityRow key={a.id} item={a} dot={c.color} />
+      <ActivityRow key={a.id} item={a} dot={c.color} url={a.link ?? (a.kind === 'planApproval' && a.planId ? planPageUrl(a.planId) : null)} />
     ));
   }
 
