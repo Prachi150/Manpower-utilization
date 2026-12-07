@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toRtmsWork, type RawTableRow } from './rtms';
+import { latestReportLinks, toRtmsWork, type RawTableRow } from './rtms';
 
 // Made-up rows in the recorded getRows3 shape (iosense.md §2.3). ".example" domains only.
 const T = Date.parse('2026-10-28T06:00:00Z');
@@ -72,5 +72,22 @@ describe('toRtmsWork', () => {
       ],
     });
     expect(pending.map((p) => p.link)).toEqual(['https://files.example/P1.xlsx', undefined, pdf, undefined]);
+  });
+});
+
+describe('latestReportLinks', () => {
+  const pdf = (n: string) => `http://reports.example/test-plan-report-${n}.pdf`;
+  it("keeps each plan's newest report, matching the plan ID exactly and skipping rows without a link", () => {
+    const links = latestReportLinks([
+      row('r1', { D1: 'LG_REL_X_975', D2: pdf('old'), D4: T - 48 * H }),
+      row('r2', { D1: 'LG_REL_X_975', D2: pdf('new'), D4: T - 2 * H }),
+      row('r3', { D1: 'LG_REL_X_975', D2: '.', D4: T }), // newest request, no PDF yet
+      row('r4', { D1: 'LG_REL_X_9750', D2: pdf('other'), D4: T }), // a longer ID that a partial search would also return
+      row('r5', { D1: ' LG_REL_Y_1 ', D2: pdf('y') }, T - H), // no D4: createdAt
+    ]);
+    expect(links.get('LG_REL_X_975')).toBe(pdf('new'));
+    expect(links.get('LG_REL_X_9750')).toBe(pdf('other'));
+    expect(links.get('LG_REL_Y_1')).toBe(pdf('y'));
+    expect(links.size).toBe(3);
   });
 });

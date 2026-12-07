@@ -74,6 +74,20 @@ export function TestRow({ test, dot, deviceUrl }: { test: Test; dot: string; dev
         </>
       )}
       {test.planId && <PlanId id={test.planId} />}
+      {test.reportUrl && (
+        <>
+          <Sep />
+          <a
+            href={test.reportUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-indigo-600 hover:underline"
+            aria-label={`Open the result report for ${test.testName}`}
+          >
+            Open report ↗
+          </a>
+        </>
+      )}
     </Row>
   );
 }

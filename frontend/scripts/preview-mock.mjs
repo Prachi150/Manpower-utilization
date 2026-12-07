@@ -136,6 +136,8 @@ const REQUESTERS = ['p-ravi', 'p-meera', 'p-sunil', 'p-priya'];
 const OPERATORS = ['p-neha-g', 'p-kiran', 'p-vikram', 'p-asha'];
 const UPLOADERS = ['p-neha-r', 'p-kiran', 'p-priya', 'p-vikram'];
 const tableRow = (devID, id, at, data) => ({ _id: id, devID, isUploadedFromExcel: false, createdAt: iso(at), data, __v: 0 });
+// Report links (Result_Plan D2) point at this server, whatever its address; filled in per request.
+const REPORTS = '{origin}/preview-reports';
 const TABLES = { Test_Plan: [], Test_Plan_Approval: [], Result_Plan: [], Result_Plan_Approval: [], Result_Upload: [] };
 for (let i = 1; i <= 45; i++) {
   const planId = `LG_REL_PREVIEW_P${i}`;
@@ -166,15 +168,26 @@ for (let i = 1; i <= 45; i++) {
     const asked = at + (24 + rand() * 96) * H;
     if (asked < Date.now()) {
       const approved = rand() < 0.5;
+      // Every 4th plan also has an earlier, superseded report: the dashboard must link the newest.
+      if (i % 4 === 0) TABLES.Result_Plan.push(tableRow('Result_Plan', `rp-${i}-v1`, asked - 2 * DAY, {
+        D0: `RES_PREVIEW_${i}_V1`, D1: planId, D4: asked - 2 * DAY, D6: 'None', D7: {}, D8: mail(pick(REQUESTERS)), D10: part, D13: name,
+        D2: `${REPORTS}/test-plan-report-${planId}-superseded`,
+      }));
       TABLES.Result_Plan.push(tableRow('Result_Plan', `rp-${i}`, asked, {
         D0: `RES_PREVIEW_${i}`, D1: planId, D4: asked, D6: approved ? 'None' : 'HOD', D7: { HOD: [{ email: mail('p-deepa'), name: 'x' }] },
         D8: mail(pick(REQUESTERS)), D10: part, D13: name,
-        D2: `http://10.102.120.46:9000/faclonreports/test-plan-report-${planId}.pdf`,
+        D2: `${REPORTS}/test-plan-report-${planId}`,
       }));
       if (approved) TABLES.Result_Plan_Approval.push(tableRow('Result_Plan_Approval', `rpa-${i}`, Math.min(Date.now(), asked + 20 * H), { D0: `RES_PREVIEW_${i}`, D1: 'HOD', D2: '', D3: 'APPROVED', D4: mail('p-deepa') }));
     }
   }
 }
+
+// Every 3rd test runs under a plan that has a result report, so completed tests show "Open report".
+const reported = [...new Set(TABLES.Result_Plan.map((r) => r.data.D1))];
+LOGS.forEach((log, k) => {
+  if (k % 3 === 0 && reported.length) log.planId = reported[k % reported.length];
+});
 
 /* ------------------------------------------------------------------ server */
 
@@ -193,6 +206,7 @@ const BANNER = '<style>body::before{content:"PREVIEW · made-up data, not IOsens
 const send = (res, status, body, type = 'application/json; charset=utf-8') =>
   res.writeHead(status, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }).end(typeof body === 'string' ? body : JSON.stringify(body));
 const readBody = (req) => new Promise((ok) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { ok(JSON.parse(b || 'null')); } catch { ok(null); } }); });
+const originOf = (req) => `${String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0]}://${req.headers.host}`;
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function api(req, res, path) {
@@ -217,7 +231,9 @@ async function api(req, res, path) {
     if (failing.has(b.devID)) return send(res, 500, { success: false, errors: ['Internal server error'] });
     const rows = TABLES[b.devID] ?? [];
     const [page, limit] = [Number(b.page) || 1, Number(b.limit) || 25];
-    return send(res, 200, { success: true, data: { totalCount: rows.length, rows: rows.slice((page - 1) * limit, page * limit) } });
+    const slice = rows.slice((page - 1) * limit, page * limit).map((r) =>
+      typeof r.data.D2 === 'string' && r.data.D2.startsWith('{origin}') ? { ...r, data: { ...r.data, D2: r.data.D2.replace('{origin}', originOf(req)) } } : r);
+    return send(res, 200, { success: true, data: { totalCount: rows.length, rows: slice } });
   }
   console.warn(`Refused ${req.method} ${path} – not a read the dashboard should make`);
   return send(res, 405, { success: false, errors: [`${req.method} ${path} is not part of the dashboard's read-only contract`] });
@@ -228,12 +244,16 @@ createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) return api(req, res, url.pathname);
   if (url.pathname === '/dashboard-config.json') {
     // The shipped settings, pointed at this server (same address, so https previews work too).
-    const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0];
     const cfg = JSON.parse(readFileSync(join(root, 'dashboard-config.json'), 'utf8'));
-    cfg.iosenseApiUrl = `${proto}://${req.headers.host}`;
+    cfg.iosenseApiUrl = originOf(req);
     cfg.people.includeEmailDomains = ['lab.example'];
     cfg.people.inspectorDepartments = ['QA Lab'];
     return send(res, 200, cfg);
+  }
+  const report = url.pathname.match(/^\/preview-reports\/([\w-]+)$/);
+  if (report) {
+    // Stands in for LG's report PDF (http://10.102.120.46:9000/faclonreports/…), which only opens inside LG.
+    return send(res, 200, `<!doctype html><meta charset="utf-8"><title>${report[1]}</title>${BANNER}<body style="font:15px system-ui,sans-serif;margin:40px"><h1 style="font-size:18px">Result report (preview)</h1><p>${report[1]}.pdf</p><p>In LG's IOsense this link opens the report PDF.</p></body>`, 'text/html; charset=utf-8');
   }
   const file = fileFor(url.pathname) ?? join(root, '404.html');
   const type = TYPES[extname(file)] ?? 'application/octet-stream';

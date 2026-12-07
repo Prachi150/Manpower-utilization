@@ -1,6 +1,6 @@
 import { AuthRequiredError, getToken } from '@/auth/session';
 import { buildPeople, contactStats } from '@/lib/people';
-import { RTMS_TABLES, toRtmsWork, type RtmsRows, type RtmsTable } from '@/lib/rtms';
+import { latestReportLinks, RTMS_TABLES, toRtmsWork, type RtmsRows, type RtmsTable } from '@/lib/rtms';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { shownStatuses } from '@/lib/status';
 import { toTests } from '@/lib/tests';
@@ -86,6 +86,8 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
   });
   if (skipped) notices.push(`${skipped} test log${skipped === 1 ? ' has' : 's have'} no start date and ${skipped === 1 ? 'is' : 'are'} not shown.`);
   for (const f of rtmsLoad.failed) notices.push(`RTMS table ${f.devID} could not be loaded, so its approvals and uploads are missing: ${message(f.reason)}`);
+  const reports = latestReportLinks(rtmsLoad.rows.resultPlan);
+  for (const t of tests) if (t.status === 'completed' && t.planId) t.reportUrl = reports.get(t.planId);
   const work = toRtmsWork(rtmsLoad.rows);
   if (work.skipped) notices.push(`${work.skipped} RTMS row${work.skipped === 1 ? ' has' : 's have'} no date and ${work.skipped === 1 ? 'is' : 'are'} not shown.`);
 

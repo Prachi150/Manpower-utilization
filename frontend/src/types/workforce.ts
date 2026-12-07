@@ -30,6 +30,8 @@ export interface Test {
   partNumber: string;
   supplier: string;
   planId?: string;
+  /** Completed tests: the plan's latest result report (Result_Plan D2), when one exists. */
+  reportUrl?: string;
   sampleQuantity: number | null;
   start: number;
   end: number;

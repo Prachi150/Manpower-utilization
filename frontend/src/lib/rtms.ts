@@ -76,6 +76,24 @@ function stageMap(v: unknown): Map<string, string[]> {
   return map;
 }
 
+/**
+ * Each test plan's latest result report: Result_Plan rows whose D1 equals the plan ID exactly, newest
+ * by D4 (requested time), else `createdAt`. Rows without a web link in D2 (some hold ".") are skipped,
+ * so a plan whose newest request has no PDF yet keeps its previous report.
+ */
+export function latestReportLinks(rows: readonly RawTableRow[] | undefined): Map<string, string> {
+  const latest = new Map<string, { at: number; link: string }>();
+  for (const r of rows ?? []) {
+    const planId = clean(col(r, 'D1'));
+    const link = webLink(col(r, 'D2'));
+    if (!planId || !link) continue;
+    const at = time(col(r, 'D4')) ?? epoch(r.createdAt) ?? 0;
+    const prev = latest.get(planId);
+    if (!prev || at >= prev.at) latest.set(planId, { at, link });
+  }
+  return new Map([...latest].map(([planId, { link }]) => [planId, link]));
+}
+
 const APPROVED = 'approved';
 /** A plan or result whose status says it is finished waits on no one. */
 const CLOSED = /\b(approved|rejected|cancel+ed|closed|completed)\b/i;
