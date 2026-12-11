@@ -32,15 +32,12 @@ function contactsHint(s: ContactStats | undefined): string | undefined {
   return [`from ${s.contacts} contacts`, ...parts].join(' · ');
 }
 
-const DAY = 86_400_000;
-
 /** "approvals", "assigned tests", "assigned tests or approvals", for the Total Manpower tooltip. */
 const workPhrase = (w: readonly WorkKind[]) => w.map((k) => (k === 'tests' ? 'assigned tests' : 'approvals')).join(' or ');
 
 /** The summary cards' filters. */
 const CARD_FILTERS: Record<Exclude<CardFilter, null>, (s: PersonSummary) => boolean> = {
   active: hasWork,
-  waiting: (s) => s.waiting.length > 0,
   tests: (s) => s.tests.length > 0,
 };
 
@@ -158,9 +155,6 @@ export default function ManpowerDashboard() {
                 total={kpi.totalPeople}
                 totalHint={totalHint}
                 active={kpi.activePeople}
-                waiting={kpi.waitingApprovals}
-                waitingPeople={kpi.waitingPeople}
-                oldestWaitingDays={kpi.oldestWaitingSince != null ? Math.floor((view.asOf - kpi.oldestWaitingSince) / DAY) : null}
                 avgUtil={Math.round(kpi.averageUtilization)}
                 withTests={kpi.peopleWithTests}
                 filter={cardFilter}
@@ -210,7 +204,7 @@ export default function ManpowerDashboard() {
                                 {members.length} {members.length === 1 ? 'person' : 'people'} · {members.filter(hasWork).length} active
                               </span>
                             </h2>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                               {members.map((s) => (
                                 <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
                               ))}
@@ -219,7 +213,7 @@ export default function ManpowerDashboard() {
                         ))}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                         {people.map((s) => (
                           <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
                         ))}

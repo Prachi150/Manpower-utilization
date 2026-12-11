@@ -10,13 +10,13 @@ export default function UtilizationTile({ percent }: { percent: number }) {
   const idle = Math.round(level) === 0;
   return (
     <div
-      className={`relative w-[72px] h-[72px] shrink-0 overflow-hidden rounded-xl border flex flex-col items-center justify-center ${
+      className={`relative w-16 h-16 shrink-0 overflow-hidden rounded-xl border flex flex-col items-center justify-center ${
         idle ? 'border-slate-200 bg-slate-50' : 'border-blue-200 bg-blue-50'
       }`}
     >
       {!idle && <div aria-hidden className="absolute inset-x-0 bottom-0 border-t border-blue-300/70 bg-blue-100" style={{ height: `${level}%` }} />}
-      <p className={`relative text-xl font-bold leading-none tabular-nums ${idle ? 'text-slate-500' : 'text-blue-700'}`}>{fmtPercent(level)}</p>
-      <p className={`relative mt-1 text-[10px] font-semibold ${idle ? 'text-slate-500' : 'text-blue-700'}`}>Utilization</p>
+      <p className={`relative text-xl font-extrabold leading-none tabular-nums ${idle ? 'text-slate-500' : 'text-blue-700'}`}>{fmtPercent(level)}</p>
+      <p className={`relative mt-1 text-[10px] font-bold ${idle ? 'text-slate-500' : 'text-blue-700'}`}>Utilization</p>
     </div>
   );
 }

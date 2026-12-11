@@ -4,8 +4,8 @@ import type { StatusDef, StatusKey } from '@/types/workforce';
 export const STATUS_DEFS: StatusDef[] = [
   { key: 'scheduled', label: 'Scheduled', color: 'bg-orange-400' },
   { key: 'notStarted', label: 'Not Started', color: 'bg-slate-400' },
-  { key: 'inProgress', label: 'In Progress', color: 'bg-blue-500' },
-  { key: 'downtime', label: 'Downtime', color: 'bg-yellow-400' },
+  { key: 'inProgress', label: 'In Progress', color: 'bg-yellow-400' },
+  { key: 'downtime', label: 'Downtime', color: 'bg-amber-700' },
   { key: 'completed', label: 'Completed', color: 'bg-emerald-500' },
   { key: 'cancelled', label: 'Cancelled', color: 'bg-red-500' },
 ];

@@ -1,18 +1,13 @@
 import { useId } from 'react';
 
-/** Which people the cards show: everyone, people with work in the range, people with approvals waiting, people with tests. */
-export type CardFilter = 'active' | 'waiting' | 'tests' | null;
+/** Which people the cards show: everyone, people with work in the range, people with tests. */
+export type CardFilter = 'active' | 'tests' | null;
 
 interface Props {
   total: number;
   /** How the contact list became the people shown, e.g. "from 117 contacts · −11 excluded domains". */
   totalHint?: string;
   active: number;
-  waiting: number;
-  /** People holding at least one waiting approval. */
-  waitingPeople: number;
-  /** Days the oldest waiting approval has waited, when known. */
-  oldestWaitingDays: number | null;
   avgUtil: number;
   /** People with tests in the range (the average is over them). */
   withTests: number;
@@ -21,7 +16,7 @@ interface Props {
 }
 
 /* Definitions (iosense.md §5–7): Total Manpower = everyone shown (the lab's contact list, after filters); Active Manpower = with a test or
-   RTMS work (approval, result upload, plan) in the range; Waiting = approvals sitting at their stage now;
+   RTMS work (approval, result upload, plan) in the range;
    utilization = time with tests running, averaged over people with tests. Each card filters the people below. */
 
 /** A summary card. Its explanation and what a click does show in a tooltip on hover or keyboard focus. */
@@ -81,7 +76,7 @@ export default function KPISection(p: Props) {
   const pick = (f: CardFilter) => p.onFilter(p.filter === f ? null : f);
   const pct = p.total ? Math.round((p.active / p.total) * 100) : 0;
   return (
-    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <Card
         label="Total Manpower"
         value={p.total}
@@ -107,24 +102,6 @@ export default function KPISection(p: Props) {
         icon={
           <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        }
-      />
-      <Card
-        label="Waiting Approvals"
-        value={p.waiting}
-        hint={
-          p.waiting
-            ? `held by ${p.waitingPeople} ${p.waitingPeople === 1 ? 'person' : 'people'}${p.oldestWaitingDays ? ` · oldest ${p.oldestWaitingDays} day${p.oldestWaitingDays === 1 ? '' : 's'}` : ''}`
-            : 'Nothing waiting'
-        }
-        action="Click to show only people with approvals waiting on them"
-        pressed={p.filter === 'waiting'}
-        onClick={() => pick('waiting')}
-        iconBg="bg-amber-50"
-        icon={
-          <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         }
       />

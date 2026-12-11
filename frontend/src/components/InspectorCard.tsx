@@ -10,6 +10,7 @@ interface Props {
   onSelect: (s: PersonSummary) => void;
 }
 
+/** A compact card: tight spacing and large, bold figures, so many people fit on one screen. */
 export default function InspectorCard({ summary, statuses, onSelect }: Props) {
   const { person } = summary;
   const pct = Math.min(100, summary.totalHours ? (summary.assignedHours / summary.totalHours) * 100 : 0);
@@ -22,17 +23,17 @@ export default function InspectorCard({ summary, statuses, onSelect }: Props) {
       onClick={open}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), open())}
       aria-label={`Open ${person.name}'s work list`}
-      className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 cursor-pointer hover:border-indigo-300 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-indigo-400"
+      className="bg-white rounded-xl shadow-sm border border-slate-100 p-3.5 cursor-pointer hover:border-indigo-300 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-indigo-400"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-white font-semibold ${avatarColor(person.id)}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-sm text-white font-bold ${avatarColor(person.id)}`}>
             {person.initials}
           </div>
           <div className="min-w-0">
-            <h3 className="font-semibold text-slate-900 text-sm truncate">{person.name}</h3>
-            <p className="text-[10px] text-indigo-600 font-medium">{person.department}</p>
-            <p className="text-xs text-slate-500">
+            <h3 className="font-bold text-slate-900 text-base leading-tight truncate">{person.name}</h3>
+            <p className="text-xs text-indigo-600 font-semibold truncate">{person.department}</p>
+            <p className="text-sm font-semibold text-slate-600">
               {summary.activeTests} Active Test{summary.activeTests === 1 ? '' : 's'}
             </p>
           </div>
@@ -42,10 +43,10 @@ export default function InspectorCard({ summary, statuses, onSelect }: Props) {
 
       {summary.tests.length > 0 ? (
         <>
-          <div className="mt-4">
-            <div className="flex justify-between text-xs text-slate-500 mb-1">
-              <span>Hours with tests running</span>
-              <span className="tabular-nums">
+          <div className="mt-2.5">
+            <div className="flex justify-between gap-2 text-sm font-semibold text-slate-600 mb-1">
+              <span className="truncate">Hours with tests running</span>
+              <span className="shrink-0 tabular-nums text-slate-900">
                 {fmtHours(summary.assignedHours)} / {fmtHours(summary.totalHours)}
               </span>
             </div>
@@ -56,11 +57,11 @@ export default function InspectorCard({ summary, statuses, onSelect }: Props) {
           <TaskBreakdown statuses={statuses} tests={summary.tests} />
         </>
       ) : (
-        <p className="mt-4 text-xs text-slate-500">No tests in this range</p>
+        <p className="mt-2.5 text-sm font-semibold text-slate-500">No tests in this range</p>
       )}
 
       <OtherWork summary={summary} />
-      <p className="mt-3 text-xs font-medium text-indigo-600">
+      <p className="mt-2 text-sm font-bold text-indigo-600">
         View all work · {summary.tests.length} test{summary.tests.length === 1 ? '' : 's'} · {others} other item{others === 1 ? '' : 's'} →
       </p>
     </div>

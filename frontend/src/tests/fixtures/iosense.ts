@@ -83,9 +83,9 @@ export const TEST_LOGS: Record<string, ReturnType<typeof log>[]> = {
     log('LGPLC_J1', 'asha-heat', 'Asha Verma', 'Heat shock', T0 + 30 * MIN, T0 + 6.5 * H, 'Not Started', { testType: 'MP' }),
   ],
   LGPLC_A1: [
-    // Meera: 12 short completed tests overnight (15 min each), newest last.
+    // Meera: 12 short completed tests overnight (15 min each), newest last. The newest belongs to plan P2, which has a result report.
     ...Array.from({ length: 12 }, (_, i) =>
-      log('LGPLC_A1', `meera-${i + 1}`, 'Meera Iyer', `Cycle test ${String(i + 1).padStart(2, '0')}`, T0 + 30 * MIN + i * 20 * MIN, T0 + 45 * MIN + i * 20 * MIN, i % 2 ? 'Completed' : 'Not Started'),
+      log('LGPLC_A1', `meera-${i + 1}`, 'Meera Iyer', `Cycle test ${String(i + 1).padStart(2, '0')}`, T0 + 30 * MIN + i * 20 * MIN, T0 + 45 * MIN + i * 20 * MIN, i % 2 ? 'Completed' : 'Not Started', i === 11 ? { planId: 'LG_REL_TEST_P2' } : {}),
     ),
     // By the merged record's second email; running 10:30–14:30 IST.
     log('LGPLC_A1', 'meera-run', 'M.IYER@lab.example', 'Voltage variation', T0 + 10.5 * H, T0 + 14.5 * H, 'In Progress'),

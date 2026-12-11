@@ -103,7 +103,8 @@ test('the heading, the default range and Show filter (current month, assigned te
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Sunil Mehta', 'Meera Iyer', 'Ravi']);
   await expect(kpi(page, 'Total Manpower')).toHaveText('4');
   await expect(kpi(page, 'Active Manpower')).toHaveText('4');
-  await expect(kpi(page, 'Waiting Approvals')).toHaveText('0');
+  // Approvals waiting are on each person's card, not in a summary card.
+  await expect(page.getByRole('button', { name: /^Waiting Approvals/ })).toHaveCount(0);
   await expect(kpi(page, 'Average Utilization')).toHaveText('40%');
   await expect(page.getByRole('button', { name: /^Total Manpower/ })).toHaveAccessibleDescription(
     'People with assigned tests: 4 of 9 in the lab list Click to show everyone, with or without work in this range',
@@ -126,7 +127,6 @@ test('the heading, the default range and Show filter (current month, assigned te
   await tests.uncheck();
   await expect(show).toHaveText('Show:Approvals');
   await expect(page.locator('h3')).toHaveText(['Deepa Shah', 'Kiran Das']);
-  await expect(kpi(page, 'Waiting Approvals')).toHaveText('3');
   // Nothing ticked: all manpower.
   await approvals.uncheck();
   await expect(show).toHaveText('Show:All manpower');
@@ -138,7 +138,6 @@ test('the heading, the default range and Show filter (current month, assigned te
   const tips: [string, string, string][] = [
     ['Total Manpower', 'from 11 contacts · −1 outside included domains · −1 duplicate', 'Click to show everyone, with or without work in this range'],
     ['Active Manpower', '89% have tests, approvals or uploads in this range', 'Click to show only people with tests, approvals or uploads in this range'],
-    ['Waiting Approvals', 'held by 2 people · oldest 10 days', 'Click to show only people with approvals waiting on them'],
     ['Average Utilization', 'across 4 people with tests', 'Click to show only people with tests in this range'],
   ];
   for (const [label, hint, action] of tips) {
@@ -156,7 +155,6 @@ test('the heading, the default range and Show filter (current month, assigned te
   await expect(page.locator('aside')).toHaveCount(0);
   await expect(page.getByText('IOsense live')).toHaveCount(0);
   await expect(kpi(page, 'Active Manpower')).toHaveText('8');
-  await expect(kpi(page, 'Waiting Approvals')).toHaveText('3');
   await expect(kpi(page, 'Average Utilization')).toHaveText('40%');
 
   // One list, no department sections, highest utilization first; Vikram, with nothing in the range, only under Total.
@@ -260,7 +258,6 @@ test('Department filter and search by name or email', async ({ page }) => {
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
   await expect(kpi(page, 'Total Manpower')).toHaveText('3');
   await expect(kpi(page, 'Active Manpower')).toHaveText('2');
-  await expect(kpi(page, 'Waiting Approvals')).toHaveText('1');
   // The cards filter the people below; their figures stay those of the department.
   await page.getByRole('button', { name: /^Total Manpower/ }).click();
   await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
@@ -289,6 +286,12 @@ test("clicking a person opens a popup listing their work: a section per status, 
   await card(page, 'Meera Iyer').getByRole('button', { name: 'Expand Completed' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(card(page, 'Meera Iyer')).toContainText('+7 more in their work list');
+  // A completed test links its plan's result report from the card; only tests whose plan has one get a link.
+  const cardReport = card(page, 'Meera Iyer').getByRole('link', { name: 'Open the result report for Cycle test 12' });
+  await expect(cardReport).toHaveAttribute('href', 'http://10.102.120.46:9000/faclonreports/test-plan-report-LG_REL_TEST_P2.pdf');
+  await expect(card(page, 'Meera Iyer').getByRole('link', { name: /^Open the result report/ })).toHaveCount(1);
+  // In Progress is yellow, on the card as in the popup.
+  await expect(card(page, 'Meera Iyer').getByRole('button', { name: 'Expand In Progress' }).locator('xpath=..').locator('span.bg-yellow-400')).toHaveCount(1);
 
   await card(page, 'Meera Iyer').click();
   const board = page.getByRole('dialog', { name: 'Meera Iyer tasks' });
@@ -357,12 +360,6 @@ test('people outside the chambers: approvals waiting on them, approvals given an
   await expect(card(page, 'Neha Rao')).toContainText('None in this range');
   await expect(card(page, 'Neha Rao')).toContainText('1 other item');
   await expect(card(page, 'Kiran Das')).toContainText('Waiting for their approval1');
-  // The Waiting Approvals card shows only the people approvals are waiting on; clicking it again shows everyone.
-  const waitingCard = page.getByRole('button', { name: /^Waiting Approvals/ });
-  await waitingCard.click();
-  await expect(page.locator('h3')).toHaveText(['Deepa Shah', 'Kiran Das']);
-  await waitingCard.click();
-  await expect(page.locator('h3')).toHaveCount(9);
 
   await deepa.click();
   const board = page.getByRole('dialog', { name: 'Deepa Shah tasks' });
