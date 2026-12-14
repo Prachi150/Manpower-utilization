@@ -6,7 +6,9 @@
  * the dashboard can be tried outside LG's network. The API follows the recorded contract
  * (iosense.md §2): SSO exchange, contacts + custom columns, paged LGEC/testLogs, RTMS tables
  * (table/getRows3), and the
- * "Invalid Authorization Bearer" reply. Every person, email and test is made up (".example"
+ * "Invalid Authorization Bearer" reply. For the Settings page (/settings) it also keeps UserConfig
+ * records in memory (iosense.md §2.5): one demo user, lost on restart, shared by everyone using the
+ * preview. Every person, email and test is made up (".example"
  * domains); tests are generated around today, so every date range has data.
  *
  *   npm run build && npm run preview          # port 7550
@@ -209,8 +211,11 @@ const readBody = (req) => new Promise((ok) => { let b = ''; req.on('data', (c) =
 const originOf = (req) => `${String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0]}://${req.headers.host}`;
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** UserConfig records saved from the Settings page, by _id (in memory only). */
+const USER_CONFIGS = new Map();
+
 async function api(req, res, path) {
-  if (req.method === 'OPTIONS') return res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, PUT' }).end();
+  if (req.method === 'OPTIONS') return res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST' }).end();
   await later(150 + Math.random() * 350); // IOsense isn't instant
   const sso = path.match(/^\/api\/retrieve-sso-token\/(.+)$/);
   if (sso) return send(res, 200, decodeURIComponent(sso[1]) === 'bad' ? { success: false, errors: ['Invalid SSO token'] } : { success: true, token: `Bearer ${SESSION}` });
@@ -234,6 +239,23 @@ async function api(req, res, path) {
     const slice = rows.slice((page - 1) * limit, page * limit).map((r) =>
       typeof r.data.D2 === 'string' && r.data.D2.startsWith('{origin}') ? { ...r, data: { ...r.data, D2: r.data.D2.replace('{origin}', originOf(req)) } } : r);
     return send(res, 200, { success: true, data: { totalCount: rows.length, rows: slice } });
+  }
+  // Settings page: the signed-in user's UserConfig records (contract: IOsense SDK userConfig / processFlow byType).
+  const byType = path.match(/^\/api\/account\/processFlow\/byType\/([^/]+)$/);
+  if (byType && req.method === 'GET') {
+    const rec = [...USER_CONFIGS.values()].find((r) => r.configType === decodeURIComponent(byType[1]));
+    return send(res, 200, rec ? { success: true, data: rec } : { success: false, errors: 'No config found' });
+  }
+  const userConfig = path.match(/^\/api\/account\/userConfig(?:\/([0-9a-f]{24}))?$/);
+  if (userConfig && (req.method === 'POST' || (req.method === 'PUT' && userConfig[1]))) {
+    const b = (await readBody(req)) ?? {};
+    if (typeof b.configType !== 'string' || !b.configType) return send(res, 422, { success: false, errors: [{ configType: 'Invalid value' }] });
+    const now = new Date().toISOString();
+    const id = userConfig[1] ?? Array.from({ length: 24 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+    const before = USER_CONFIGS.get(id);
+    const rec = { ...before, _id: id, title: b.title ?? '', description: b.description ?? '', configType: b.configType, config: b.config ?? before?.config ?? {}, autoRefresh: false, autoRefreshTimeout: 30, reloadActive: false, added_by: 'preview-user', createdAt: before?.createdAt ?? now, updatedAt: now };
+    USER_CONFIGS.set(id, rec);
+    return send(res, 200, { success: true, data: rec });
   }
   console.warn(`Refused ${req.method} ${path} – not a read the dashboard should make`);
   return send(res, 405, { success: false, errors: [`${req.method} ${path} is not part of the dashboard's read-only contract`] });

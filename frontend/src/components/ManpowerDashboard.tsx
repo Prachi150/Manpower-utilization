@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import DateRangePicker, { computePreset, getPeriodicityOptions, type DateRange } from './DateRangePicker';
 import { DepartmentFilter, PeopleFilter, WorkFilter, matchesSearch } from './Filters';
@@ -7,6 +8,7 @@ import KPISection, { type CardFilter } from './KPISection';
 import { DataNotices, UnmatchedNames } from './Notices';
 import PersonDialog from './PersonDialog';
 import SignInNotice from './SignInNotice';
+import { BandLegend } from './UtilizationTile';
 import { useWorkforce } from '@/hooks/useWorkforce';
 import { rangeLabel } from '@/lib/format';
 import { runtimeConfig } from '@/lib/runtimeConfig';
@@ -104,7 +106,22 @@ export default function ManpowerDashboard() {
         <header className="bg-white border-b border-slate-200 flex items-center justify-between gap-3 px-6 py-3 flex-wrap">
           <h1 className="text-base font-semibold text-slate-900">Manpower Utilization</h1>
           {view && data.status !== 'signin' && (
-            <div className="flex items-center gap-3 text-xs text-slate-500">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              {/* The Settings page (shift, breaks, standard times, people shown). Same tab, so the IOsense session carries over. */}
+              <Link
+                href="/settings"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M10.3 4.3c.4-1.7 2.9-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.5 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1z"
+                  />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                Settings
+              </Link>
               <button onClick={data.reload} disabled={data.isRefreshing} className="rounded-md border border-slate-200 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                 {data.isRefreshing ? 'Refreshing…' : 'Refresh'}
               </button>
@@ -180,6 +197,9 @@ export default function ManpowerDashboard() {
                     <div className="mb-2 flex items-center justify-between gap-3">
                       <p className="text-xs text-slate-500">
                         {people.length} {people.length === 1 ? 'person' : 'people'} · sorted by utilization
+                        <span className="ml-3 font-medium text-slate-600">
+                          <BandLegend />
+                        </span>
                       </p>
                       <button
                         type="button"
@@ -206,7 +226,7 @@ export default function ManpowerDashboard() {
                             </h2>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                               {members.map((s) => (
-                                <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
+                                <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} rule={view.utilizationRule} onSelect={setSelected} />
                               ))}
                             </div>
                           </section>
@@ -215,7 +235,7 @@ export default function ManpowerDashboard() {
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                         {people.map((s) => (
-                          <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} onSelect={setSelected} />
+                          <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} rule={view.utilizationRule} onSelect={setSelected} />
                         ))}
                       </div>
                     )}
@@ -234,6 +254,7 @@ export default function ManpowerDashboard() {
           summary={view.people.find((p) => p.person.id === selected.person.id) ?? selected}
           statuses={view.statuses}
           rangeLabel={rangeLabel(range)}
+          rule={view.utilizationRule}
           pageSize={cfg.taskBoard.pageSize}
           asOf={view.asOf}
           onClose={closeBoard}

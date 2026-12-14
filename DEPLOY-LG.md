@@ -75,7 +75,7 @@ http://<server>:8426/?token=<SSO token>
 1. In IOsense, go to **Profile → Generate Token** and copy the **SSO token**.
 2. Open the address above with the token at the end. Adding it to the address of an already open dashboard tab works too.
 
-After sign-in, the page "Manpower Utilization" shows the four summary cards (Total Manpower, Active Manpower, Waiting Approvals, Average Utilization) and one card per person for the selected range (the current month by default: the 1st to the end of today), highest utilization first. It opens on people with assigned tests: use **Show** beside the search box to list people with **Assigned tests**, **Approvals**, both, or (nothing ticked) all manpower. The **Group by department** switch above the list splits it into department sections. The first load also reads the RTMS tables whole, so it takes longer than later date changes. The dashboard removes the token from the address bar straight away.
+After sign-in, the page "Manpower Utilization" shows the three summary cards (Total Manpower, Active Manpower, Average Utilization) and one card per person for the selected range (the current month by default: the 1st to the end of today), highest utilization first. It opens on people with assigned tests: use **Show** beside the search box to list people with **Assigned tests**, **Approvals**, both, or (nothing ticked) all manpower. The **Group by department** switch above the list splits it into department sections. The first load also reads the RTMS tables whole, so it takes longer than later date changes. The dashboard removes the token from the address bar straight away.
 
 - **Links from IOsense** should use this form, so users coming from IOsense are signed in directly.
 - **`#token=<SSO token>` also works.** The part after `#` is never sent to a web server. With `?token=`, the token does reach the web server: `serve.mjs` keeps no request log and the token works only once, but if you host the site with nginx, its access log records the address.
@@ -90,11 +90,10 @@ After sign-in, the page "Manpower Utilization" shows the four summary cards (Tot
 |---|---|
 | **Total Manpower** | Every IOsense contact except Faclon / IOsense staff (`people.excludeEmailDomains`) and `people.excludeContactIds`, with duplicate records of one person merged, after the page's filters. The card says how the count was reached, e.g. "116 people from 128 contacts · −10 excluded domains · −2 duplicates". |
 | **Active Manpower** | People with a test overlapping the range, or RTMS work in the range: an approval given, results uploaded, a plan requested or operated, a result report requested. |
-| **Waiting Approvals** | Test plans and result reports sitting now at a stage where someone must approve. Each counts once, however many approvers the stage has. Not limited to the range. |
-| **Utilization** ("time with tests running") | Hours in the range during which the person has at least one test running, divided by the range's hours (24 per day). Parallel tests count once, so it never exceeds 100%. A test's length is chamber time, not the person's working time. Approvals and uploads are shown as counts and add no hours. |
+| **Utilization** | LG's Logic sheet ("Manpower Utilization Calculation.xlsx"): the standard time of each test the person started in the range, added up. A test's time is the sum of its Time Calculation sheet steps for 5 samples (96–112 min; a test the sheet does not list is timed as Zero Hour Test, 99 min); above 5 samples every step except the 30 min of monitoring grows per sample. The total is divided by productive time (working days Mon–Sat × 405 min: an 8 h shift less 75 min for lunch, tea and the morning meeting). Each test counts once, in the range where it starts. It can exceed 100% when the work is more than the productive time. Approvals and uploads are shown as counts and add no time. The values are in `utilization` in `dashboard-config.json`. |
 | **Average Utilization** | The mean over people with tests in the range. |
 
-Each summary card is also a filter: click **Active Manpower**, **Waiting Approvals** or **Average Utilization** to list only those people (people with work in the range, people approvals are waiting on, people with tests); click it again or **Total Manpower** to show everyone. The card figures follow the Show, Department and search filters, not the card picked. Waiting Approvals' line says how many people hold them and how old the oldest is.
+Each summary card is also a filter: click **Active Manpower** or **Average Utilization** to list only those people (people with work in the range, people with tests); click it again or **Total Manpower** to show everyone. The card figures follow the Show, Department and search filters, not the card picked. Approvals waiting on a person, and those they gave, are in their popup (click the card).
 | **Statuses** | Scheduled (starts after now), In Progress (running now), Completed (stored as Completed, or its end date has passed), as on LG's chamber pages. |
 
 ## Settings (no rebuild needed)
@@ -186,7 +185,7 @@ Users see the new version the next time they reload the page.
 
 ## What the dashboard calls in IOsense
 
-All calls are read-only. The dashboard never writes to IOsense.
+All the dashboard's calls are read-only. The dashboard never writes to IOsense.
 
 | Call | Purpose |
 |---|---|
@@ -195,6 +194,14 @@ All calls are read-only. The dashboard never writes to IOsense.
 | `GET /api/account/contact/customColumns` | Finds the Department column |
 | `PUT /api/account/LGEC/testLogs/{page}/{limit}` | Each device's test logs for the selected range |
 | `PUT /api/account/table/getRows3` | The RTMS tables (plans, approvals, result reports, uploads), read whole, 200 rows per call |
+
+The **Settings page** (the **Settings** button at the top right of the dashboard, or `http://<server>:8426/settings?token=<SSO token>`) is separate from the dashboard. It edits shift times, breaks, working days, the standard test times, the utilization colours and the people shown, and saves them to the signed-in user's IOsense **UserConfig**. It is the only part that writes to IOsense, and it writes only that user's own settings record. It also reads the contact list to pick people. The dashboard does not use these settings yet.
+
+| Call (Settings page only) | Purpose |
+|---|---|
+| `GET /api/account/processFlow/byType/manpowerDashboardSettings` | Loads the user's saved settings ("No config found" = none yet) |
+| `POST /api/account/userConfig` | First save |
+| `PUT /api/account/userConfig/{id}` | Later saves |
 
 ## Installing from git instead
 

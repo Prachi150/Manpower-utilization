@@ -11,6 +11,24 @@
         ],
         "createdAt": "2026-11-02T11:05:00.000Z",
         "reason": "Claude triage: test-type toggle (from REPLICATE.md's task board) is white on indigo when selected, slate-700 on white otherwise; detector merges the two ternary branches"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/components/settings/ShiftSection.tsx"
+        ],
+        "createdAt": "2026-12-14T13:32:12.806Z",
+        "reason": "Claude triage: both hits are ternary/hover class strings; gray text only renders on white (unselected day chip, idle remove button), coloured states use white or red text"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/components/settings/StandardTimesSection.tsx"
+        ],
+        "createdAt": "2026-12-14T13:33:05.725Z",
+        "reason": "Claude triage: remaining hit is the remove (✕) button, gray on white at rest and red-600 on red-50 only on hover; error-state inputs fixed to red-900 text"
       }
     ]
   }

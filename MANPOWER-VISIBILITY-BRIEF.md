@@ -248,7 +248,7 @@ What worked in Chamber Utilisation:
 
 1. **Department:** is it the "designation" to show and filter by (3.2)? If not, where does LG keep designations?
 2. **Who counts as an "inspector"** in the totals? This could be some departments (for example Engineer, QA Lab), only people who appear on tests, or both.
-3. **Utilization:** Coverage (A) or Effort (B), and if B, LG's hours per test and working hours.
+3. **Utilization:** Coverage (A) or Effort (B), and if B, LG's hours per test and working hours. *Decided 11 Dec 2026: Effort, from the Logic sheet of "Manpower Utilization Calculation.xlsx" (87 min per test ÷ 405 productive min a day), with per-test times from its Time Calculation sheet; see iosense.md §7.*
 4. **What should Cancelled, Downtime and Not Started mean,** and where does LG record them?
 5. **Credit approvals:** should supervisors and HODs get credit for RTMS approvals (3.3), or only for tests they inspect?
 6. **Bench tests:** include `Non_Chamber_Tests`?

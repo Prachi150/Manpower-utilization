@@ -1,5 +1,6 @@
 import type { Device } from '@/types/workforce';
 import type { PeopleConfig } from './people';
+import { LOGIC_SHEET_RULE, STEP_KEYS, type StandardTime, type TestSteps, type UtilizationRule } from './utilization';
 
 /**
  * Per-site settings, read from /dashboard-config.json next to index.html (format: iosense.md §6).
@@ -21,7 +22,8 @@ export interface RuntimeConfig {
   rtms: { enabled: boolean };
   /** Statuses to show (keys from lib/status.ts). */
   statuses: string[];
-  utilization: { mode: 'coverage' };
+  /** Logic sheet of "Manpower Utilization Calculation.xlsx": standard minutes per test, shift, breaks, working days. */
+  utilization: UtilizationRule;
   taskBoard: { pageSize: number };
 }
 
@@ -60,7 +62,7 @@ export const DEFAULT_CONFIG: RuntimeConfig = {
   },
   rtms: { enabled: true },
   statuses: ['scheduled', 'inProgress', 'completed'],
-  utilization: { mode: 'coverage' },
+  utilization: LOGIC_SHEET_RULE,
   taskBoard: { pageSize: 10 },
 };
 
@@ -71,6 +73,42 @@ const record = (v: unknown): Record<string, string> =>
   v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'))
     : {};
+
+const minutes = (v: unknown, fallback: number, min: number) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= 1440 ? v : fallback);
+
+/**
+ * Time Calculation rows from the config, one per test, with the sheet's columns as minutes for 5 samples:
+ * { "test", "match": [...], "preparation", "setupLoading", "monitoring", "unloading", "measurement", "analysis", "report", "upload" }.
+ * A row missing its name, a match word or any step is skipped; a missing or empty list keeps the sheet's.
+ */
+export function parseStandardTimes(v: unknown, fallback: StandardTime[]): StandardTime[] {
+  if (!Array.isArray(v)) return fallback;
+  const rows = v.flatMap((r): StandardTime[] => {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+    const test = typeof o.test === 'string' ? o.test.trim() : '';
+    const match = list(o.match, []).map((m) => m.trim()).filter(Boolean);
+    const steps = Object.fromEntries(STEP_KEYS.map((k) => [k, minutes(o[k], -1, 0)])) as unknown as TestSteps;
+    return test && match.length && STEP_KEYS.every((k) => steps[k] >= 0) ? [{ test, match, steps }] : [];
+  });
+  return rows.length ? rows : fallback;
+}
+
+/** The "utilization" block; a missing or invalid value keeps the workbook's. An old { "mode": "coverage" } is ignored. */
+function parseRule(v: unknown): UtilizationRule {
+  const u = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const d = LOGIC_SHEET_RULE;
+  const shiftMinutes = minutes(u.shiftMinutes, d.shiftMinutes, 1);
+  const breakMinutes = minutes(u.breakMinutes, d.breakMinutes, 0);
+  const days = Array.isArray(u.workingDays) ? [...new Set(u.workingDays.filter((x): x is number => Number.isInteger(x) && x >= 0 && x <= 6))] : [];
+  return {
+    baseSamples: Number.isInteger(u.baseSamples) && (u.baseSamples as number) >= 1 && (u.baseSamples as number) <= 1000 ? (u.baseSamples as number) : d.baseSamples,
+    defaultTest: typeof u.defaultTest === 'string' && u.defaultTest.trim() ? u.defaultTest.trim() : d.defaultTest,
+    shiftMinutes,
+    breakMinutes: breakMinutes < shiftMinutes ? breakMinutes : d.breakMinutes < shiftMinutes ? d.breakMinutes : 0,
+    workingDays: days.length ? days.sort((a, b) => a - b) : d.workingDays,
+    standardTimes: parseStandardTimes(u.standardTimes, d.standardTimes),
+  };
+}
 
 /** Validates a parsed dashboard-config.json; anything missing or malformed falls back to the default. */
 export function parseConfig(json: unknown): RuntimeConfig {
@@ -100,7 +138,7 @@ export function parseConfig(json: unknown): RuntimeConfig {
     },
     rtms: { enabled: flag((j.rtms as { enabled?: unknown } | undefined)?.enabled, d.rtms.enabled) },
     statuses: list(j.statuses, d.statuses),
-    utilization: { mode: 'coverage' },
+    utilization: parseRule(j.utilization),
     taskBoard: { pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : d.taskBoard.pageSize },
   };
 }

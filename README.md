@@ -1,6 +1,6 @@
 # Manpower Visibility dashboard (LG reliability lab)
 
-Shows what is on each person's plate in LG's reliability lab, by department: the tests they run (and how much of their time has tests running), the approvals, result uploads and plans they handled in RTMS, and the approvals waiting on them now. It reads LG's own IOsense data live in the browser, signing in with an IOsense SSO token in its address (`?token=<token>`). There is no backend and no built-in data.
+Shows what is on each person's plate in LG's reliability lab, by department: the tests they run (and their utilization: standard test time ÷ productive time, per LG's Manpower Utilization Calculation), the approvals, result uploads and plans they handled in RTMS, and the approvals waiting on them now. It reads LG's own IOsense data live in the browser, signing in with an IOsense SSO token in its address (`?token=<token>`). There is no backend and no built-in data.
 
 - **Data and rules:** [iosense.md](iosense.md) records every IOsense call, the response shapes, the matching and status rules, and the decisions behind them.
 - **Deployment:** [DEPLOY-LG.md](DEPLOY-LG.md) covers installing on LG's server (port 8426), the settings in `dashboard-config.json`, and troubleshooting.

@@ -106,8 +106,9 @@ export const TEST_LOGS: Record<string, ReturnType<typeof log>[]> = {
   Non_Chamber_Tests: [
     // Ravi by full name (his whole name is "Ravi"): 14:00–18:00 IST → 4 h.
     log('Non_Chamber_Tests', 'ravi-1', 'Ravi', 'Hardness measurement', T0 + 14 * H, T0 + 18 * H, 'Not Started', { testType: 'MP' }),
-    // Sunil: started 08:30 IST, runs into tomorrow → 15.5 h today.
-    log('Non_Chamber_Tests', 'sunil-1', 'sunil mehta', 'Ultrasonic thickness', T0 + 8.5 * H, T0 + 32.5 * H, 'In Progress'),
+    // Sunil: started 08:30 IST, runs into tomorrow. Tensile Strength in the Time Calculation sheet, 10 samples:
+    // 30 min monitoring + 67 min of other steps × 10 ÷ 5 = 164 min.
+    log('Non_Chamber_Tests', 'sunil-1', 'sunil mehta', 'Tensile strength', T0 + 8.5 * H, T0 + 32.5 * H, 'In Progress', { sampleQuantityTested: 10 }),
   ],
 };
 

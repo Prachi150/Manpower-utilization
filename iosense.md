@@ -119,6 +119,38 @@ Items count when their time is in the selected range. **Waiting** is "now": the 
 - **Freshness is uneven:** Chamber 1 reported minutes before recording (Runtime `"1"`); Chamber 11's readings stopped in January 2026; Chamber 12 reports temperatures but no Runtime flag. Always check `time`, and treat old readings as "no signal".
 - **`runTimeDownTime`** returns `{runTime, downTime}`, probably seconds (unverified). It returned 0/0 for most windows and is slow; do not use it.
 
+### 2.5 User config (Settings page; the only write)
+
+The Settings page (`/settings`, added 14 Dec 2026; opened from the dashboard header's **Settings** button, same tab, so the session carries over) keeps LG's settings in the signed-in user's **IOsense UserConfig**: a free-form JSON record per user, tagged with a `configType`. The dashboard does **not** read it yet (user, 14 Dec: "we will connect it with the dashboard later when we have the proper routes"); it keeps using `dashboard-config.json`. Code: `src/services/iosense/userConfig.ts` (the only module that writes to IOsense, and only this record), `src/lib/dashboardSettings.ts` (the record's shape, defaults, checks and `toUtilizationRule()` for the later hook-up), page `src/components/settings/`.
+
+**Contract from the IOsense SDK catalog** (fsv-mcp tools `process_flow_get_by_type`, `userconfig_create`, `user_config_update_by_id`; documented against `connector.iosense.io`). **Not yet recorded on LG's server** (§8).
+
+| functionID / call | Use |
+|---|---|
+| `process_flow_get_by_type` · `GET /api/account/processFlow/byType/manpowerDashboardSettings` | Load. Returns the user's first record of that type: `{success, data: {_id, configType, config, title, description, updatedAt, …}}`. Nothing saved = `{success: false, errors: "No config found"}` at **HTTP 200** (read as "use the defaults"). |
+| `userconfig_create` · `POST /api/account/userConfig` | First save. Body `{configType: "manpowerDashboardSettings", title, description, config}` → the new record. |
+| `user_config_update_by_id` · `PUT /api/account/userConfig/{_id}` | Later saves, by the loaded record's `_id`. `configType` is required; `config` is replaced whole. Upserts: an unknown `_id` creates a record. |
+
+- **Per user, not per organisation.** Records are filtered by the user who saved them (`added_by`); another user signing in reads their own record (none → defaults). Settings meant for everyone need one account, or a shared store, when the dashboard is connected.
+- **Errors arrive as HTTP 200** with `success: false`, including permission denials ("You Do not have permissions to do so"). Sub-users need read / create / update on `/dashboards`. The validator answers HTTP 422 with `errors: [{configType: "Invalid value"}]`.
+- **The record (`config`)**, version 1:
+
+```json
+{
+  "version": 1,
+  "shift": { "start": "09:00", "end": "17:00", "breaks": [{ "label": "Lunch, tea and morning meeting", "minutes": 75 }], "workingDays": [1, 2, 3, 4, 5, 6] },
+  "utilization": {
+    "bands": { "green": 80, "yellow": 60 },
+    "baseSamples": 5,
+    "defaultSteps": { "preparation": 7, "setupLoading": 10, "monitoring": 30, "unloading": 10, "measurement": 12, "analysis": 10, "report": 15, "upload": 5 },
+    "standardTimes": [{ "test": "UV Test", "match": ["uv", "ultraviolet", "ultra violet"], "steps": { "preparation": 10, "setupLoading": 10, "monitoring": 30, "unloading": 10, "measurement": 12, "analysis": 10, "report": 15, "upload": 5 } }, "… 24 rows"]
+  },
+  "people": { "mode": "all", "contactIds": [] }
+}
+```
+
+  `shift.end` at or before `start` is a night shift ending the next day. Productive minutes a day = shift − Σ breaks (09:00–17:00 less 75 = 405). `utilization.defaultSteps` is the **default entry** ("Other tests", user 14 Dec: "make zero hour as different entry and default as another"): its own step times for any test whose name matches no row, starting from Zero Hour Test's (99 min), which stays an ordinary sheet row. `toUtilizationRule()` adds it as a last row with no match words. A record holding the older `defaultTest` (a row's name) loads that row's times as the default. `people.mode` "selected" shows only `contactIds` (primary contact IDs, as the dashboard merges duplicates). Unknown or malformed fields load as the defaults, so older or hand-edited records still open. With nothing saved, the page shows the dashboard's current values (`dashboard-config.json`); the shift start 09:00 is a placeholder (the workbook gives only the 8-hour length).
+
 ## 3. Devices
 
 The device list (`GET /api/account/devices?projection=devID,devName`, recorded again on 2 Nov) has **50 devices**: the 13 below, 13 `LGPLC_*_clone` copies, 14 `Dummy_Chamber_*`, 5 product devices (`LG_AirConditioner`, `LG_CeilingFan`, `LG_Microwave`, `LG_Refrigerator`, `LG_WashingMachine`) and the 6 RTMS tables. Earlier notes said 26. The dashboard reads test logs from these 13 (all type `LG_ENV_CHMBR_TST`, same 32 columns). Display names follow LG's Overview dashboard and Chamber Utilisation ("Chamber 01"); IOsense's own device names drop the zero ("Chamber 1"), and Chamber Utilisation records that LGPLC_J1 / LGPLC_E1 have swapped tags in IOsense, so the Overview names are used.
@@ -185,7 +217,17 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
   },
   "rtms": { "enabled": true },
   "statuses": ["scheduled", "inProgress", "completed"],
-  "utilization": { "mode": "coverage" },
+  "utilization": {
+    "baseSamples": 5,
+    "defaultTest": "Zero Hour Test",
+    "shiftMinutes": 480,
+    "breakMinutes": 75,
+    "workingDays": [1, 2, 3, 4, 5, 6],
+    "standardTimes": [
+      { "test": "Heat & Cold", "match": ["hot and cold", "heat and cold", "cold and heat", "hot cold", "heat cold", "cold heat", "thermal cycl"], "preparation": 8, "setupLoading": 10, "monitoring": 30, "unloading": 10, "measurement": 12, "analysis": 10, "report": 15, "upload": 5 },
+      … one row per test of the Time Calculation sheet (24 rows; see public/dashboard-config.json)
+    ]
+  },
   "taskBoard": { "pageSize": 10 }
 }
 ```
@@ -200,7 +242,7 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 | `people.inspectorDepartments` | With `showEveryone: false`, departments whose members are shown even with no work in the range. |
 | `rtms.enabled` | `true` (default): read the 5 RTMS tables and credit approvals, uploads and plans, and show what waits on whom. `false`: tests only. |
 | `statuses` | Statuses to show; only those `classifyTest()` supports are used |
-| `utilization.mode` | Only `coverage` exists; the formula is `utilization()` in `src/lib/utilization.ts` |
+| `utilization` | The workbook's values. `standardTimes`: the Time Calculation sheet, one row per test: `test`, `match` (words that identify it in an RTMS test name, matched at the start of a word, ignoring case and punctuation, `&` read as "and") and the sheet's step columns in minutes for 5 samples (`preparation`, `setupLoading`, `monitoring`, `unloading`, `measurement`, `analysis`, `report`, `upload`); a row missing any of them is skipped. Rows are tried in order and the first match wins, so put specific rows first. `defaultTest` ("Zero Hour Test", the sheet's last row) times a test no row matches. `baseSamples` (5): up to this many samples a row's time is used as it is; above it every step but `monitoring` is multiplied by samples ÷ 5. Other values: `shiftMinutes` (480), `breakMinutes` (lunch, tea and meeting, 75), `workingDays` (0 = Sunday … 6 = Saturday; default Mon–Sat). Missing or invalid values keep the sheet's. The formula is `utilization()` in `src/lib/utilization.ts`; an old `"mode": "coverage"` is ignored. |
 | `taskBoard.pageSize` | Tests per status column before "Show more" |
 
 ## 7. Decisions (2 Nov 2026; updated the same day for "all the people")
@@ -213,23 +255,26 @@ Read at runtime from the site root (`frontend/public/dashboard-config.json`, `sr
 | Total / Active Manpower | Total = everyone shown after filters. Active = a test overlapping the range or RTMS work in the range. Replaces Total / Active Inspectors, then Total / Active People (renamed 17 Nov). |
 | Show filter | Beside the search box, multi-select: **Assigned tests** (inspecting a test in the range) and **Approvals** (approvals waiting on them now, or given in the range). Ticking both lists anyone with either; nothing ticked lists all manpower. Opens with **Assigned tests** only (Approvals only for a few hours on 17 Nov). Like Department and search, it changes the summary figures; Total Manpower's tooltip then reads e.g. "People with approvals: 2 of 9 in the lab list". |
 | Page title | The header reads "Manpower Utilization" (was "Workload Management Dashboard", 17 Nov). |
-| Default range | Current Month: the 1st of the month to the end of today, as the picker's preset (was Today until 17 Nov). Utilization is then over the month's hours so far. |
+| Default range | Current Month: the 1st of the month to the end of today, as the picker's preset (was Today until 17 Nov). Utilization is then over the month's working days so far. |
 | Average utilization | Mean over people with tests in the range (people with only RTMS work have no test time). |
 | Waiting Approvals | Plans and result reports at a stage now, counted once each (§2.3). |
 | Summary cards | Each card filters the people below (Active: with work in the range; Waiting: approvals waiting on them; Utilization: with tests); Total Manpower shows everyone. The dashboard opens on Active Manpower (17 Nov). Figures reflect the Show, Department and search filters, not the card picked. Replaces the "Only people with work" box. The decorative sidebar and the "IOsense live" badge were removed at the user's request (2 Nov). |
 | Order and sections | One list, highest utilization first (ties: people with work in the range, then more work items, then name). A **Group by department** switch above the list (off by default) splits it into department sections, A–Z with "Not set" last, each sorted the same way and always open. Replaces the department accordions and "Collapse all" (17 Nov). |
-| Utilization | Coverage: union of the person's test spans within the range ÷ the range's hours, labelled "time with tests running". One function, so Effort can replace it. |
+| Utilization | Logic sheet of "Manpower Utilization Calculation.xlsx" (11 Dec 2026): **Σ standard time of the tests started in the range ÷ productive minutes** (working days × (480 min shift − 75 min lunch, tea and morning meeting) = 405 min a day; working days Mon–Sat). Each test's standard time comes from the **Time Calculation sheet** (14 Dec 2026 version: monitoring 30 min, was 15): the sum of its eight step columns for 5 samples, 96–112 min (UV 102, THB 112). The sheet's own "Total Time /5 Samples" column (UV 124) also adds its "Unit Time for prep" and "Multiplier (per unit)" columns, which look like a SUM range that grew when those two columns were inserted; the dashboard sums the eight steps only. **Samples** (user, 14 Dec): up to 5, the 5-sample time; above 5, every step except monitoring grows per sample (step ÷ 5 × samples; for 10 samples prep = the sheet's Multiplier column), while monitoring stays 30 min ("they monitor it every 4 hours, so 30 min in total in an 8-hour shift"). UV with 10 samples: 30 + 72 × 10 ÷ 5 = 174 min. A missing sample quantity counts as 5. In the 2 Nov recordings samples were 2 (74), 3 (62), 5 (42), 50 (10), 1 (5) and 10 (5). RTMS test names are free text, so each row has match words (`utilization.standardTimes`). In the 2 Nov recordings 115 of 198 test rows (51 of 92 distinct names) match a row; the rest (withstand voltage, insulation and contact resistance, pencil hardness, bending, drawing, impact, humidity/moisture, outdoor exposure and others) are timed as the sheet's last row, **Zero Hour Test** (99 min; user, 14 Dec). Each test in the popup shows its standard time ("Std 174 min · 10 samples", "Std 99 min · default"), with the working in its tooltip. A test counts once, in the range where it starts; a test carried over from an earlier range shows on the card but is not counted again. Not capped: above 100% means more standard test time than productive time. A range with no working day counts as one day. Replaces Coverage ("time with tests running"). Values in `utilization` (§6). |
+| Utilization colours | LG's logic (11 Dec 2026): more than 80% green, 60–80% yellow, less than 60% red, on the whole percentage shown (`utilizationBand()` in `src/lib/utilization.ts`). Tile, card bar and Average Utilization figure; a legend sits above the cards. 0% (no test started in the range) stays grey. Cards and the popup show the shift, the lunch/tea/meeting time taken off it and the productive time left, e.g. "Shift 80 h − lunch, tea & meeting 12.5 h = 67.5 h productive". |
 | Statuses | Scheduled, In Progress, Completed only (rule in §4). Not Started, Downtime and Cancelled stay hidden until LG defines them; config-driven. |
 | "N Active Tests" | Tests In Progress now, among those overlapping the range. |
-| RTMS work | Credited as **counts**, not hours: approvals given, results uploaded, plans requested / operated, result reports requested, and approvals waiting. Utilization stays "time with tests running": no hours per approval exist in the data, and none are invented. The user left the choice to us ("you figure it out"). |
+| RTMS work | Credited as **counts**, not hours: approvals given, results uploaded, plans requested / operated, result reports requested, and approvals waiting. Utilization counts tests only (Logic sheet): no standard time per approval exists, and none is invented. The user left the choice to us ("you figure it out"). |
 | Bench tests | Included; a failure becomes a notice and the rest loads. |
 | App | Separate static app on port 8426 (8425 until 12 Nov; changed at the user's request), packaged and deployed like Chamber Utilisation (`DEPLOY-LG.md`). Sign-in only from `?token=` (or `#token=`) in the address, changed from `#sso=` on 5 Nov at the user's request to match IOsense; no sign-in form. Port 8425 must be opened on LG's server firewall. |
-| Person popup | Clicking a card opens a popup over the dashboard (replaces the full-page task board, 2 Nov) listing the person's work in sections: Waiting for approval, a section per test status, then Approvals given, Results uploaded, Plans & reports. Newest first (waiting: oldest first), "Show more" paging per section, each section an accordion (all open at first; its header collapses or expands it), search; sections the person has nothing in are left out; each test links to its device page. Esc, ✕ or a click outside closes it. |
+| Person popup | Clicking a card opens a popup over the dashboard (replaces the full-page task board, 2 Nov) listing the person's work in sections: a section per test status, then Approvals given, Results uploaded, Plans & reports, and last Waiting for approval (moved down from first, 14 Dec, at the user's request). The cards show tests only (the Approvals block was removed from the card front, 14 Dec); approvals and uploads are counted in the card's "View all work" line. The card's status rows are accordions: each row is a bordered button with a round chevron; the whole row toggles it, and the rest of the card opens the popup. The popup's section headers are bars too (14 Dec): a strip in the section's colour, a round chevron, the name in bold and its count as a badge; the section's rows keep a faded strip of the same colour. The page is light only: html and body carry the backdrop colour, so a short list on a zoomed or dark-themed screen no longer shows black below it (the starter's dark-mode background was removed). Newest first (waiting: oldest first), "Show more" paging per section, each section an accordion (all open at first; its header collapses or expands it), search; sections the person has nothing in are left out; each test links to its device page. Esc, ✕ or a click outside closes it. |
 | Name matching | Unmatched names notice always visible, below the people (17 Nov) (raw value + test count); `people.aliases` empty; never guess. |
 
-Still open with LG: what Not Started, Downtime and Cancelled mean and where they are recorded; whether an Effort-based utilization (with hours per test, approval and upload) is wanted later; whether 51 people with Department "Not set" should get one.
+Still open with LG: what Not Started, Downtime and Cancelled mean and where they are recorded; standard times for the tests the Time Calculation sheet does not list (now timed as Zero Hour Test),  whether the match words assign names correctly (e.g. "Corrosion test" → CCT, "Peel off test" → Tape Test), and whether Sunday is a working day; whether 51 people with Department "Not set" should get one.
 
 ## 8. Not yet recorded
+
+- The UserConfig calls (§2.5) on LG's server: whether `processFlow/byType` and `userConfig` exist there and what LG users' permissions allow. Record one load and one save from the Settings page inside LG before relying on it.
 
 - `GET /api/retrieve-sso-token/{sso}` (taken from Chamber Utilisation's working code).
 - Test logs for 9 of the 12 chambers (only Chamber 1, 11 and 12 were recorded; the shape is the same).

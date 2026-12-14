@@ -13,7 +13,7 @@ import type {
 } from '@/types/workforce';
 import { makeMatcher, NOT_SET, type ContactStats } from './people';
 import { norm } from './text';
-import { utilization } from './utilization';
+import { LOGIC_SHEET_RULE, standardTimeFor, utilization, type UtilizationRule } from './utilization';
 
 export interface WorkforceInput {
   tests: readonly Test[];
@@ -36,6 +36,8 @@ export interface WorkforceInput {
   /** How the contact list became the people shown, for the Total Manpower card. */
   contactStats?: ContactStats;
   statuses: StatusDef[];
+  /** Standard time and productive hours (Logic sheet); defaults to LOGIC_SHEET_RULE. */
+  utilization?: UtilizationRule;
   notices?: string[];
 }
 
@@ -45,20 +47,23 @@ const inRange = (a: Activity, r: Range) => a.at >= r.start && a.at <= r.end;
 /** Departments in the filter and on screen: A–Z, "Not set" last. */
 export const byDepartment = (a: string, b: string) => (a === NOT_SET ? 1 : b === NOT_SET ? -1 : a.localeCompare(b));
 
-function summarise(person: Person, tests: Test[], activities: Activity[], waiting: PendingApproval[], range: Range): PersonSummary {
-  const sorted = [...tests].sort((a, b) => b.start - a.start || a.testName.localeCompare(b.testName));
+function summarise(person: Person, tests: Test[], activities: Activity[], waiting: PendingApproval[], range: Range, rule: UtilizationRule): PersonSummary {
+  const sorted = tests.map((t) => ({ ...t, standard: standardTimeFor(t, rule) })).sort((a, b) => b.start - a.start || a.testName.localeCompare(b.testName));
   const counts: Partial<Record<StatusKey, number>> = {};
   for (const t of sorted) counts[t.status] = (counts[t.status] ?? 0) + 1;
   const activityCounts: Partial<Record<ActivityKind, number>> = {};
   for (const a of activities) activityCounts[a.kind] = (activityCounts[a.kind] ?? 0) + 1;
-  const u = utilization(sorted, range);
+  const u = utilization(sorted, range, rule);
   return {
     person,
     tests: sorted,
     counts,
     activeTests: counts.inProgress ?? 0,
+    testsCounted: u.testsCounted,
+    testsMatched: u.testsMatched,
     assignedHours: u.assignedHours,
     totalHours: u.totalHours,
+    workingDays: u.workingDays,
     utilization: u.percent,
     activities: [...activities].sort((a, b) => b.at - a.at || a.title.localeCompare(b.title)),
     activityCounts,
@@ -129,7 +134,7 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
   );
   // Department groups; inside each, people with work first, busiest first.
   const people = shown
-    .map((p) => summarise(p, tests.get(p.id) ?? [], acts.get(p.id) ?? [], waits.get(p.id) ?? [], input.range))
+    .map((p) => summarise(p, tests.get(p.id) ?? [], acts.get(p.id) ?? [], waits.get(p.id) ?? [], input.range, input.utilization ?? LOGIC_SHEET_RULE))
     .sort(
       (a, b) =>
         byDepartment(a.person.department, b.person.department) ||
@@ -147,6 +152,7 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
     notices: input.notices ?? [],
     departments: [...new Set(people.map((p) => p.person.department))].sort(byDepartment),
     statuses: input.statuses,
+    utilizationRule: input.utilization ?? LOGIC_SHEET_RULE,
     contactStats: input.contactStats,
   };
 }
@@ -157,7 +163,7 @@ export function totals(people: readonly PersonSummary[]) {
   return {
     totalPeople: people.length,
     activePeople: people.filter(hasWork).length,
-    /** Mean "time with tests running" over people with tests in the range. */
+    /** Mean utilization (standard test time ÷ productive time) over people with tests in the range. */
     averageUtilization: withTests.length ? withTests.reduce((s, p) => s + p.utilization, 0) / withTests.length : 0,
     /** Plans and reports waiting now; one with two approvers at its stage counts once. */
     waitingApprovals: new Set(people.flatMap((p) => p.waiting.map((w) => w.item))).size,

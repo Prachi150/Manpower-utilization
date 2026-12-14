@@ -1,4 +1,6 @@
 import { useId } from 'react';
+import { utilizationBand } from '@/lib/utilization';
+import { BAND_STYLE } from './UtilizationTile';
 
 /** Which people the cards show: everyone, people with work in the range, people with tests. */
 export type CardFilter = 'active' | 'tests' | null;
@@ -17,7 +19,7 @@ interface Props {
 
 /* Definitions (iosense.md §5–7): Total Manpower = everyone shown (the lab's contact list, after filters); Active Manpower = with a test or
    RTMS work (approval, result upload, plan) in the range;
-   utilization = time with tests running, averaged over people with tests. Each card filters the people below. */
+   utilization = standard test time ÷ productive time (lib/utilization.ts), averaged over people with tests. Each card filters the people below. */
 
 /** A summary card. Its explanation and what a click does show in a tooltip on hover or keyboard focus. */
 function Card({
@@ -29,6 +31,7 @@ function Card({
   pressed,
   onClick,
   action,
+  valueClass = 'text-slate-900',
 }: {
   label: string;
   value: string | number;
@@ -40,6 +43,8 @@ function Card({
   onClick: () => void;
   /** What a click does. */
   action: string;
+  /** Colour of the figure. */
+  valueClass?: string;
 }) {
   const tip = useId();
   return (
@@ -56,7 +61,7 @@ function Card({
         <div className={`w-8 h-8 shrink-0 rounded-md flex items-center justify-center ${iconBg}`}>{icon}</div>
         <div className="min-w-0 flex-1 flex items-baseline justify-between gap-2">
           <p className="text-xs text-slate-500 font-medium truncate">{label}</p>
-          <p className="text-lg font-bold text-slate-900 leading-tight tabular-nums">{value}</p>
+          <p className={`text-lg font-bold leading-tight tabular-nums ${valueClass}`}>{value}</p>
         </div>
       </button>
       <div
@@ -108,6 +113,7 @@ export default function KPISection(p: Props) {
       <Card
         label="Average Utilization"
         value={`${p.avgUtil}%`}
+        valueClass={p.withTests ? BAND_STYLE[utilizationBand(p.avgUtil)].text : 'text-slate-900'}
         hint={p.withTests ? `across ${p.withTests} ${p.withTests === 1 ? 'person' : 'people'} with tests` : 'No tests in this range'}
         action="Click to show only people with tests in this range"
         pressed={p.filter === 'tests'}

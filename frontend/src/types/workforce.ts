@@ -38,6 +38,8 @@ export interface Test {
   status: StatusKey;
   /** The inspector value exactly as typed in LG's form (trimmed). */
   inspector: string;
+  /** Standard manpower minutes from the Time Calculation sheet and the sample quantity; set on the cards' tests. */
+  standard?: import('@/lib/utilization').TestStandard;
 }
 
 /** One lab member, built from one or more IOsense contacts that share an email. */
@@ -98,10 +100,17 @@ export interface PersonSummary {
   counts: Partial<Record<StatusKey, number>>;
   /** Tests in progress now. */
   activeTests: number;
-  /** Hours in the range with at least one of the person's tests running. */
+  /** Tests that started in the range (each counted once, where it starts). */
+  testsCounted: number;
+  /** How many of those matched a Time Calculation sheet row by name (the rest took the default row, Zero Hour Test). */
+  testsMatched: number;
+  /** Standard test time: the standard minutes of each counted test, summed, in hours. */
   assignedHours: number;
+  /** Productive hours in the range: working days × (shift − breaks). */
   totalHours: number;
-  /** 0–100. */
+  /** Working days in the range (at least 1): shift hours and lunch/tea/meeting hours are this × the rule's minutes. */
+  workingDays: number;
+  /** assignedHours ÷ totalHours × 100; can exceed 100 when work exceeds productive time. */
   utilization: number;
   /** RTMS work in the range, newest first. */
   activities: Activity[];
@@ -132,6 +141,8 @@ export interface WorkforceView {
   departments: string[];
   /** Statuses shown on cards and the board, in lifecycle order. */
   statuses: StatusDef[];
+  /** The utilization rule the figures use (Time Calculation rows, samples, shift, breaks, working days). */
+  utilizationRule: import('@/lib/utilization').UtilizationRule;
   /** How the IOsense contact list became the people shown. */
   contactStats?: import('@/lib/people').ContactStats;
 }

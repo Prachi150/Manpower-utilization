@@ -1,5 +1,6 @@
 import { ACTIVITY_KINDS } from '@/lib/rtms';
-import { fmtDateTime, fmtDay, fmtSpan, fmtTestType } from '@/lib/format';
+import { fmtDateTime, fmtDay, fmtSpan, fmtTestType, standardLabel } from '@/lib/format';
+import type { UtilizationRule } from '@/lib/utilization';
 import type { Activity, PendingApproval, Test } from '@/types/workforce';
 
 /* Compact rows for the person popup's list: one line of title, one line of details. */
@@ -45,7 +46,7 @@ const PlanId = ({ id }: { id: string }) => (
 );
 
 /** A test: when, which chamber (linked to its IOsense page), type and part. */
-export function TestRow({ test, dot, deviceUrl }: { test: Test; dot: string; deviceUrl: string | null }) {
+export function TestRow({ test, dot, deviceUrl, rule }: { test: Test; dot: string; deviceUrl: string | null; rule?: UtilizationRule }) {
   // "Door gasket (MDS00000303)", or whichever of the two is known.
   const part = test.partName && test.partNumber ? `${test.partName} (${test.partNumber})` : test.partName || test.partNumber;
   return (
@@ -74,6 +75,12 @@ export function TestRow({ test, dot, deviceUrl }: { test: Test; dot: string; dev
         </>
       )}
       {test.planId && <PlanId id={test.planId} />}
+      {test.standard && rule && (
+        <>
+          <Sep />
+          <span title={standardLabel(test.standard, rule).title}>{standardLabel(test.standard, rule).text}</span>
+        </>
+      )}
       {test.reportUrl && (
         <>
           <Sep />

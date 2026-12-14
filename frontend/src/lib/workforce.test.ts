@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildPeople } from './people';
 import { classifyTest, shownStatuses } from './status';
 import { toTest } from './tests';
-import { coveredMs, utilization } from './utilization';
+import { parseConfig } from './runtimeConfig';
+import { LOGIC_SHEET_RULE, rowMinutes, standardTimeFor, utilization, utilizationBand, workingDaysIn } from './utilization';
+import { shiftHours } from './format';
 import { buildWorkforce, byUtilization, hasApprovals, hasTests, totals } from './workforce';
 import type { Activity, PendingApproval, Test } from '@/types/workforce';
 
@@ -35,22 +38,107 @@ describe('toTest', () => {
   });
 });
 
-describe('coverage utilization', () => {
-  it('counts overlapping tests once and clips to the range', () => {
-    const spans = [
-      { start: at(2), end: at(6) },
-      { start: at(4), end: at(8) }, // overlaps the first
-      { start: at(20), end: at(30) }, // runs past the end of the day
-      { start: day.start - 10 * H, end: at(1) }, // started the day before
-    ];
-    expect(coveredMs(spans, day) / H).toBeCloseTo(1 + 6 + 4, 3);
-    const u = utilization(spans, day);
-    expect(u.totalHours).toBeCloseTo(24, 3);
-    expect(u.percent).toBeCloseTo((11 / 24) * 100, 2);
+describe('utilization (Manpower Utilization Calculation.xlsx: Logic and Time Calculation sheets)', () => {
+  it('works the Logic sheet example with the Time Calculation times: 4 UV tests × 102 min ÷ (480 − 75) min', () => {
+    const u = utilization([at(1), at(3), at(5), at(7)].map((start) => ({ start, testName: 'Ultraviolet Rays Test', sampleQuantity: 5 })), day);
+    expect(u).toMatchObject({ testsCounted: 4, testsMatched: 4, workingDays: 1 });
+    expect(u.assignedHours * 60).toBeCloseTo(408, 6);
+    expect(u.totalHours * 60).toBeCloseTo(405, 6);
+    expect(u.percent).toBeCloseTo((408 / 405) * 100, 6);
   });
-  it('never exceeds 100% and is 0 with no tests', () => {
-    expect(utilization([{ start: day.start - H, end: day.end + H }, { start: at(3), end: at(9) }], day).percent).toBe(100);
-    expect(utilization([], day)).toEqual({ assignedHours: 0, totalHours: expect.any(Number), percent: 0 });
+  it('counts a test once, in the range where it starts', () => {
+    const u = utilization([day.start - 10 * H, at(23), day.end + H].map((start) => ({ start, testName: 'THB Test' })), day);
+    expect(u.testsCounted).toBe(1);
+  });
+  it('is not capped at 100% and is 0 with no tests', () => {
+    expect(utilization(Array.from({ length: 6 }, () => ({ start: at(9), testName: 'Spike test' })), day).percent).toBeCloseTo((6 * 99 * 100) / 405, 6);
+    expect(utilization([], day)).toMatchObject({ testsCounted: 0, assignedHours: 0, percent: 0 });
+  });
+  it('counts working days (Mon–Sat by default) in the local calendar', () => {
+    // Sun 1 Nov – Sat 7 Nov 2026: six working days.
+    const week = { start: Date.parse('2026-11-01T00:00:00+05:30'), end: Date.parse('2026-11-07T23:59:59.999+05:30') };
+    expect(workingDaysIn(week, LOGIC_SHEET_RULE.workingDays)).toBe(6);
+    expect(workingDaysIn(week, [1, 2, 3, 4, 5])).toBe(5);
+    expect(utilization([], week).totalHours).toBeCloseTo((6 * 405) / 60, 6);
+    // A Sunday-only range still has one day of productive time, so a Sunday test does not divide by zero.
+    const sunday = { start: week.start, end: Date.parse('2026-11-01T23:59:59.999+05:30') };
+    expect(utilization([{ start: sunday.start + H, testName: 'Drop test' }], sunday)).toMatchObject({ workingDays: 1, testsCounted: 1 });
+  });
+  it("sums the sheet's eight steps for 5 samples (not its Total column, which also adds the unit-time and multiplier columns)", () => {
+    const total = (t: string) => standardTimeFor({ testName: t }, LOGIC_SHEET_RULE).minutes;
+    // Sheet Total − Unit Time − Multiplier: UV 124 − 2 − 20, THB 134 − 2 − 20, Zero Hour 114.4 − 1.4 − 14, Screw Abrasion 104.8 − 0.8 − 8.
+    expect([total('UV Test'), total('THB Test'), total('Zero Hour Test'), total('Screw Abrasion Test')]).toEqual([102, 112, 99, 96]);
+    expect(LOGIC_SHEET_RULE.standardTimes).toHaveLength(24);
+    expect(LOGIC_SHEET_RULE.standardTimes.every((r) => r.steps.monitoring === 30)).toBe(true);
+  });
+  it('up to 5 samples takes the sheet time; above 5 every step but monitoring (30 min) grows per sample', () => {
+    const uv = (sampleQuantity: number | null) => standardTimeFor({ testName: 'UV Test', sampleQuantity }, LOGIC_SHEET_RULE);
+    for (const n of [null, 0, 1, 3, 5]) expect(uv(n)).toEqual({ minutes: 102, test: 'UV Test', matched: true, samples: 5 });
+    // 72 min of the other steps for 5 samples → 14.4 min a sample; 10 samples = the sheet's Multiplier column (prep 20).
+    expect(uv(6).minutes).toBeCloseTo(30 + 72 * 6 / 5, 6);
+    expect(uv(10)).toEqual({ minutes: 30 + 144, test: 'UV Test', matched: true, samples: 10 });
+    expect(uv(50).minutes).toBe(30 + 720);
+    expect(rowMinutes(LOGIC_SHEET_RULE.standardTimes[0].steps, 10, 5)).toBe(30 + 2 * 70);
+  });
+  it('times each test from its Time Calculation row; names the sheet lacks take its last row, Zero Hour Test', () => {
+    const cases: [string, string, number, boolean][] = [
+      // Names as typed in LG's test logs.
+      ['Hot & Cold Cycle Test', 'Heat & Cold', 100, true],
+      ['Hot & Cold  cycle test', 'Heat & Cold', 100, true],
+      ['Cold-heat cycle', 'Heat & Cold', 100, true],
+      ['Cold & Heat resistance test (Hot & Cold Cycle) (T10)', 'Heat & Cold', 100, true],
+      ['Ice Tray Twist Test (Hot & cold)', 'Heat & Cold', 100, true],
+      ['Heat ResistanceTest  (T12)', 'Heat Resistance', 100, true],
+      ['Cold Resistance Test (T13)', 'Cold Resistance', 100, true],
+      ['Heat shock', 'Thermal Shock Test', 102, true],
+      ['THB Test', 'THB Test', 112, true],
+      ['High temperature and humidity', 'THB Test', 112, true],
+      ['Constant temp & Humidity test', 'THB Test', 112, true],
+      ['Ultraviolet Rays Test', 'UV Test', 102, true],
+      ['Salt spray experiment', 'Salt Spray Test (SST)', 100, true],
+      ['Corrosion Resistance Test (T19)', 'Cyclic Corrosion Test (CCT)', 100, true],
+      ['Tensile Strength (T6)', 'Tensile Strength', 97, true],
+      ['Elongation (t7)', 'Elongation', 97, true],
+      ['Bursting Pressure Test', 'Burst Test', 104, true],
+      ['Fatigue Strength Test', 'Fatigue Test', 104, true],
+      ['Anti Chemical Test', 'Chemical Resistance Test', 97, true],
+      ['Alkalic Resistance Test', 'Chemical Resistance Test', 97, true],
+      ['Test of cross-cut / Adhesive', 'Tape Test', 98, true],
+      ['Boiling Water Test', 'Boiling Water Test', 100, true],
+      ['Heat-resistant hot water test (T21)', 'Boiling Water Test', 100, true],
+      ['Stress-resistance Test', 'Stress Resistance Test', 107, true],
+      ['Flame Retardant Extinguishability', 'Inflammability Test', 98, true],
+      // Not in the sheet: timed as Zero Hour Test.
+      ['Withstand Voltage', 'Zero Hour Test', 99, false],
+      ['Pencil Hardness Test', 'Zero Hour Test', 99, false],
+      ['Humidity', 'Zero Hour Test', 99, false],
+      // "uv" only at the start of a word: not inside other words.
+      ['Pressure vuvu', 'Zero Hour Test', 99, false],
+    ];
+    for (const [testName, test, minutes, matched] of cases)
+      expect([testName, standardTimeFor({ testName }, LOGIC_SHEET_RULE)]).toEqual([testName, { test, minutes, matched, samples: 5 }]);
+    const u = utilization(['THB Test', 'Elongation (t7)', 'Withstand Voltage'].map((testName) => ({ start: at(9), testName })), day);
+    expect(u).toMatchObject({ testsCounted: 3, testsMatched: 2 });
+    expect(u.assignedHours * 60).toBe(112 + 97 + 99);
+  });
+  it("colours by LG's bands: more than 80% green, 60–80% yellow, less than 60% red (on the percentage shown)", () => {
+    expect([100, 81, 80.6, 80.4, 80, 60, 59.6, 59.4, 0].map(utilizationBand)).toEqual(['green', 'green', 'green', 'yellow', 'yellow', 'yellow', 'yellow', 'red', 'red']);
+  });
+  it('splits the shift into lunch, tea and meeting time and productive time', () => {
+    expect(shiftHours({ workingDays: 10 }, LOGIC_SHEET_RULE)).toEqual({ shift: 80, breaks: 12.5, productive: 67.5 });
+  });
+  it('takes its values from dashboard-config.json, keeping the sheet values for anything invalid', () => {
+    expect(parseConfig({}).utilization).toEqual(LOGIC_SHEET_RULE);
+    expect(parseConfig({ utilization: { mode: 'coverage', minutesPerTest: 60 } }).utilization).toEqual(LOGIC_SHEET_RULE);
+    const steps = { preparation: 4, setupLoading: 5, monitoring: 20, unloading: 5, measurement: 6, analysis: 5, report: 10, upload: 5 };
+    const rows = [{ test: 'Drop', match: ['drop'], ...steps }, { test: 'Bad', match: [], ...steps }, { test: 'No steps', match: ['x'] }, { test: 'Old', minutes: 30, match: ['y'] }];
+    expect(
+      parseConfig({ utilization: { baseSamples: 4, defaultTest: 'Drop', shiftMinutes: 540, breakMinutes: 60, workingDays: [5, 1, 9, 1], standardTimes: rows } }).utilization,
+    ).toEqual({ baseSamples: 4, defaultTest: 'Drop', shiftMinutes: 540, breakMinutes: 60, workingDays: [1, 5], standardTimes: [{ test: 'Drop', match: ['drop'], steps }] });
+    expect(parseConfig({ utilization: { standardTimes: [] } }).utilization.standardTimes).toBe(LOGIC_SHEET_RULE.standardTimes);
+    // The shipped public/dashboard-config.json carries the workbook's values.
+    expect(parseConfig(JSON.parse(readFileSync('public/dashboard-config.json', 'utf8'))).utilization).toEqual(LOGIC_SHEET_RULE);
+    expect(parseConfig({ utilization: { baseSamples: 0, breakMinutes: 600, workingDays: [] } }).utilization).toEqual(LOGIC_SHEET_RULE);
   });
 });
 
@@ -78,14 +166,19 @@ describe('buildWorkforce', () => {
   ];
   const base = { tests, people, range: day, asOf: now, aliases: {}, statuses: shownStatuses(undefined) };
 
-  it('ties tests to people, newest first, with counts, active tests and coverage', () => {
+  it('ties tests to people, newest first, with counts, active tests and standard test time', () => {
     const view = buildWorkforce({ ...base, inspectorDepartments: [] });
     expect(view.people.map((p) => p.person.id)).toEqual(['asha']);
     const asha = view.people[0];
     expect(asha.tests.map((t) => t.id)).toEqual(['t3', 't2', 't1']);
     expect(asha.counts).toEqual({ scheduled: 1, inProgress: 1, completed: 1 });
     expect(asha.activeTests).toBe(1);
-    expect(asha.assignedHours).toBeCloseTo(4 + 8, 3);
+    // t1, t2 and t3 start on the day; their names are not in the sheet, so each is a Zero Hour Test (99 min, 2 samples → 5).
+    expect(asha.testsCounted).toBe(3);
+    expect(asha.tests[0].standard).toEqual({ minutes: 99, test: 'Zero Hour Test', matched: false, samples: 5 });
+    expect(asha.assignedHours * 60).toBeCloseTo(3 * 99, 6);
+    expect(asha.utilization).toBeCloseTo((297 / 405) * 100, 6);
+    expect(view.utilizationRule).toEqual(LOGIC_SHEET_RULE);
   });
 
   it('lists unmatched values with their test counts and never assigns them', () => {

@@ -107,6 +107,7 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
     labDomains: cfg.people.includeEmailDomains,
     excludedDomains: cfg.people.excludeEmailDomains,
     statuses: shownStatuses(cfg.statuses),
+    utilization: cfg.utilization,
     notices,
   });
 }

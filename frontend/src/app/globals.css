@@ -1,8 +1,14 @@
 @import "tailwindcss";
 
+/*
+ * The dashboard is light only. The page colour (slate-100, as the dashboard's backdrop) is on html and
+ * body too, so no other colour shows below short content: the fit-to-width zoom (layout.tsx) shrinks
+ * "100vh" boxes, and the starter's dark-mode black used to show under a short list (14 Dec).
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f1f5f9;
+  --foreground: #0f172a;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -20,13 +26,7 @@
   --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
   background: var(--background);
   color: var(--foreground);
