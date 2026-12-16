@@ -9,11 +9,12 @@ import type {
   StatusKey,
   Test,
   UnmatchedName,
+  UserConfigStatus,
   WorkforceView,
 } from '@/types/workforce';
 import { makeMatcher, NOT_SET, type ContactStats } from './people';
 import { norm } from './text';
-import { LOGIC_SHEET_RULE, standardTimeFor, utilization, type UtilizationRule } from './utilization';
+import { BAND_LIMITS, LOGIC_SHEET_RULE, standardTimeFor, utilization, type BandLimits, type UtilizationRule } from './utilization';
 
 export interface WorkforceInput {
   tests: readonly Test[];
@@ -38,6 +39,12 @@ export interface WorkforceInput {
   statuses: StatusDef[];
   /** Standard time and productive hours (Logic sheet); defaults to LOGIC_SHEET_RULE. */
   utilization?: UtilizationRule;
+  /** Colour limits; defaults to BAND_LIMITS. */
+  bands?: BandLimits;
+  /** Settings "only the people I pick": only these primary contact IDs are shown. */
+  onlyContactIds?: readonly string[];
+  /** The read of the settings in UserConfig. */
+  userConfig?: UserConfigStatus;
   notices?: string[];
 }
 
@@ -129,8 +136,11 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
   credit(input.pending ?? [], waits);
 
   const wanted = new Set(input.inspectorDepartments.map(norm).filter(Boolean));
+  const only = input.onlyContactIds ? new Set(input.onlyContactIds) : null;
   const shown = input.people.filter(
-    (p) => input.showEveryone || tests.has(p.id) || acts.has(p.id) || waits.has(p.id) || wanted.has(norm(p.department)),
+    (p) =>
+      (only ? only.has(p.id) : true) &&
+      (input.showEveryone || tests.has(p.id) || acts.has(p.id) || waits.has(p.id) || wanted.has(norm(p.department))),
   );
   // Department groups; inside each, people with work first, busiest first.
   const people = shown
@@ -153,6 +163,8 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
     departments: [...new Set(people.map((p) => p.person.department))].sort(byDepartment),
     statuses: input.statuses,
     utilizationRule: input.utilization ?? LOGIC_SHEET_RULE,
+    bands: input.bands ?? BAND_LIMITS,
+    userConfig: input.userConfig ?? { state: 'none', message: 'Settings from dashboard-config.json.' },
     contactStats: input.contactStats,
   };
 }

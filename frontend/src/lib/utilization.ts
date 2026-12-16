@@ -145,9 +145,10 @@ export function standardTimeFor(test: { testName: string; sampleQuantity?: numbe
 /** LG's colour logic: more than 80% green, 60–80% yellow, less than 60% red (on the whole percentage shown). */
 export type UtilizationBand = 'green' | 'yellow' | 'red';
 export const BAND_LIMITS = { green: 80, yellow: 60 } as const;
-export function utilizationBand(percent: number): UtilizationBand {
+export type BandLimits = { green: number; yellow: number };
+export function utilizationBand(percent: number, limits: BandLimits = BAND_LIMITS): UtilizationBand {
   const p = Math.round(percent);
-  return p > BAND_LIMITS.green ? 'green' : p >= BAND_LIMITS.yellow ? 'yellow' : 'red';
+  return p > limits.green ? 'green' : p >= limits.yellow ? 'yellow' : 'red';
 }
 
 /** Productive minutes in one working day (480 − 75 = 405 with the Logic sheet's values). */

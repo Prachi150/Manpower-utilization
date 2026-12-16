@@ -195,11 +195,11 @@ All the dashboard's calls are read-only. The dashboard never writes to IOsense.
 | `PUT /api/account/LGEC/testLogs/{page}/{limit}` | Each device's test logs for the selected range |
 | `PUT /api/account/table/getRows3` | The RTMS tables (plans, approvals, result reports, uploads), read whole, 200 rows per call |
 
-The **Settings page** (the **Settings** button at the top right of the dashboard, or `http://<server>:8426/settings?token=<SSO token>`) is separate from the dashboard. It edits shift times, breaks, working days, the standard test times, the utilization colours and the people shown, and saves them to the signed-in user's IOsense **UserConfig**. It is the only part that writes to IOsense, and it writes only that user's own settings record. It also reads the contact list to pick people. The dashboard does not use these settings yet.
+The **Settings page** (the **Settings** button at the top right of the dashboard, or `http://<server>:8426/settings?token=<SSO token>`) is separate from the dashboard. It edits shift times, breaks, working days, the standard test times, the utilization colours and the people shown, and saves them to the signed-in user's IOsense **UserConfig**. It is the only part that writes to IOsense, and it writes only that user's own settings record. It also reads the contact list to pick people. The dashboard reads these settings on every load (a dot at the top right is green when it reached them, red when it could not); without saved settings, or if the call fails, it uses `dashboard-config.json`.
 
 | Call (Settings page only) | Purpose |
 |---|---|
-| `GET /api/account/processFlow/byType/manpowerDashboardSettings` | Loads the user's saved settings ("No config found" = none yet) |
+| `GET /api/account/processFlow/byType/manpowerDashboardSettings` | Loads the user's saved settings ("No config found" = none yet); the dashboard calls it too |
 | `POST /api/account/userConfig` | First save |
 | `PUT /api/account/userConfig/{id}` | Later saves |
 

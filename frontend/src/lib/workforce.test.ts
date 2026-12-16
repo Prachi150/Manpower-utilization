@@ -136,7 +136,7 @@ describe('utilization (Manpower Utilization Calculation.xlsx: Logic and Time Cal
     expect(u.assignedHours * 60).toBe(112 + 97 + 99);
   });
   it("colours by LG's bands: more than 80% green, 60–80% yellow, less than 60% red (on the percentage shown)", () => {
-    expect([100, 81, 80.6, 80.4, 80, 60, 59.6, 59.4, 0].map(utilizationBand)).toEqual(['green', 'green', 'green', 'yellow', 'yellow', 'yellow', 'yellow', 'red', 'red']);
+    expect([100, 81, 80.6, 80.4, 80, 60, 59.6, 59.4, 0].map((p) => utilizationBand(p))).toEqual(['green', 'green', 'green', 'yellow', 'yellow', 'yellow', 'yellow', 'red', 'red']);
   });
   it('splits the shift into lunch, tea and meeting time and productive time', () => {
     expect(shiftHours({ workingDays: 10 }, LOGIC_SHEET_RULE)).toEqual({ shift: 80, breaks: 12.5, productive: 67.5 });

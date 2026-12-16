@@ -1,6 +1,6 @@
 import type { PersonSummary, StatusDef } from '@/types/workforce';
 import { avatarColor, fmtHours, utilizationWorking } from '@/lib/format';
-import { utilizationBand, type UtilizationRule } from '@/lib/utilization';
+import { utilizationBand, type BandLimits, type UtilizationRule } from '@/lib/utilization';
 import TaskBreakdown from './TaskBreakdown';
 import UtilizationTile, { BAND_STYLE } from './UtilizationTile';
 
@@ -8,11 +8,12 @@ interface Props {
   summary: PersonSummary;
   statuses: StatusDef[];
   rule: UtilizationRule;
+  bands?: BandLimits;
   onSelect: (s: PersonSummary) => void;
 }
 
 /** A compact card: tight spacing and large, bold figures, so many people fit on one screen. */
-export default function InspectorCard({ summary, statuses, rule, onSelect }: Props) {
+export default function InspectorCard({ summary, statuses, rule, bands, onSelect }: Props) {
   const { person } = summary;
   const pct = Math.min(100, summary.totalHours ? (summary.assignedHours / summary.totalHours) * 100 : 0);
   const open = () => onSelect(summary);
@@ -38,7 +39,7 @@ export default function InspectorCard({ summary, statuses, rule, onSelect }: Pro
             </p>
           </div>
         </div>
-        <UtilizationTile percent={summary.utilization} title={utilizationWorking(summary, rule)} />
+        <UtilizationTile percent={summary.utilization} title={utilizationWorking(summary, rule)} bands={bands} />
       </div>
 
       {summary.tests.length > 0 ? (
@@ -53,7 +54,7 @@ export default function InspectorCard({ summary, statuses, rule, onSelect }: Pro
               </span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-              <div className={`h-full rounded-full ${BAND_STYLE[utilizationBand(summary.utilization)].bar}`} style={{ width: `${pct}%` }} />
+              <div className={`h-full rounded-full ${BAND_STYLE[utilizationBand(summary.utilization, bands)].bar}`} style={{ width: `${pct}%` }} />
             </div>
           </div>
           <TaskBreakdown statuses={statuses} tests={summary.tests} />

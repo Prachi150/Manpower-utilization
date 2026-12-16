@@ -69,8 +69,9 @@ describe('settings in IOsense UserConfig', () => {
     const code = (f: string) => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
     const users = files(src).filter((f) => /\.(ts|tsx)$/.test(f) && !/\.(test|spec)\.ts$/.test(f) && /\/api\/account\/(userConfig|processFlow)/.test(code(f)));
     expect(users.map((f) => f.slice(src.length + 1))).toEqual(['services/iosense/userConfig.ts']);
-    // The dashboard never imports it: only the Settings page's hook does.
-    const importers = files(src).filter((f) => /\.(ts|tsx)$/.test(f) && !/\.(test|spec)\.ts$/.test(f) && code(f).includes('services/iosense/userConfig'));
-    expect(importers.map((f) => f.slice(src.length + 1))).toEqual(['hooks/useSettings.ts']);
+    // The Settings page saves; the dashboard's loader only reads (loadSettings).
+    const importers = files(src).filter((f) => /\.(ts|tsx)$/.test(f) && !/\.(test|spec)\.ts$/.test(f) && /iosense\/userConfig'/.test(code(f)));
+    expect(importers.map((f) => f.slice(src.length + 1))).toEqual(['hooks/useSettings.ts', 'services/workforceService.ts']);
+    expect(code(join(src, 'services/workforceService.ts'))).not.toMatch(/saveSettings/);
   });
 });

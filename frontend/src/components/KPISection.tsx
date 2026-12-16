@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { utilizationBand } from '@/lib/utilization';
+import { utilizationBand, type BandLimits } from '@/lib/utilization';
 import { BAND_STYLE } from './UtilizationTile';
 
 /** Which people the cards show: everyone, people with work in the range, people with tests. */
@@ -15,6 +15,7 @@ interface Props {
   withTests: number;
   filter: CardFilter;
   onFilter: (f: CardFilter) => void;
+  bands?: BandLimits;
 }
 
 /* Definitions (iosense.md §5–7): Total Manpower = everyone shown (the lab's contact list, after filters); Active Manpower = with a test or
@@ -113,7 +114,7 @@ export default function KPISection(p: Props) {
       <Card
         label="Average Utilization"
         value={`${p.avgUtil}%`}
-        valueClass={p.withTests ? BAND_STYLE[utilizationBand(p.avgUtil)].text : 'text-slate-900'}
+        valueClass={p.withTests ? BAND_STYLE[utilizationBand(p.avgUtil, p.bands)].text : 'text-slate-900'}
         hint={p.withTests ? `across ${p.withTests} ${p.withTests === 1 ? 'person' : 'people'} with tests` : 'No tests in this range'}
         action="Click to show only people with tests in this range"
         pressed={p.filter === 'tests'}

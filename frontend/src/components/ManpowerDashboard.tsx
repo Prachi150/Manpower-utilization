@@ -105,6 +105,15 @@ export default function ManpowerDashboard() {
           <h1 className="text-base font-semibold text-slate-900">Manpower Utilization</h1>
           {view && data.status !== 'signin' && (
             <div className="flex items-center gap-2 text-xs text-slate-500">
+              {/* Green: the settings in IOsense user config were reached; red: not (dashboard-config.json applies). */}
+              <span
+                role="img"
+                aria-label={`User config ${view.userConfig.state === 'failed' ? 'not connected' : 'connected'}`}
+                title={view.userConfig.message}
+                className="inline-flex h-6 w-6 items-center justify-center"
+              >
+                <span className={`h-2.5 w-2.5 rounded-full ${view.userConfig.state === 'failed' ? 'bg-red-500' : 'bg-emerald-500'} ring-2 ring-white shadow`} />
+              </span>
               {/* The Settings page (shift, breaks, standard times, people shown). Same tab, so the IOsense session carries over. */}
               <Link
                 href="/settings"
@@ -171,6 +180,7 @@ export default function ManpowerDashboard() {
                 totalHint={totalHint}
                 active={kpi.activePeople}
                 avgUtil={Math.round(kpi.averageUtilization)}
+                bands={view.bands}
                 withTests={kpi.peopleWithTests}
                 filter={cardFilter}
                 onFilter={setCardFilter}
@@ -218,7 +228,7 @@ export default function ManpowerDashboard() {
                             </h2>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                               {members.map((s) => (
-                                <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} rule={view.utilizationRule} onSelect={setSelected} />
+                                <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} rule={view.utilizationRule} bands={view.bands} onSelect={setSelected} />
                               ))}
                             </div>
                           </section>
@@ -227,7 +237,7 @@ export default function ManpowerDashboard() {
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                         {people.map((s) => (
-                          <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} rule={view.utilizationRule} onSelect={setSelected} />
+                          <InspectorCard key={s.person.id} summary={s} statuses={view.statuses} rule={view.utilizationRule} bands={view.bands} onSelect={setSelected} />
                         ))}
                       </div>
                     )}
@@ -246,6 +256,7 @@ export default function ManpowerDashboard() {
           summary={view.people.find((p) => p.person.id === selected.person.id) ?? selected}
           statuses={view.statuses}
           rule={view.utilizationRule}
+          bands={view.bands}
           pageSize={cfg.taskBoard.pageSize}
           asOf={view.asOf}
           onClose={closeBoard}

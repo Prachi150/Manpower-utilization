@@ -11,6 +11,7 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 
 interface Call {
   method: string;
+  organisation?: string;
   path: string;
   body: { configType?: string; title?: string; config?: Record<string, unknown> } | null;
 }
@@ -32,7 +33,7 @@ async function replayUserConfig(page: Page, saved?: { id: string; config: unknow
     if (req.headers()['authorization'] !== `Bearer ${SESSION}`) return reply({ success: false, errors: ['Invalid Authorization Bearer! please login again'] });
     const path = new URL(req.url()).pathname;
     const body = req.postData() ? req.postDataJSON() : null;
-    calls.push({ method: req.method(), path, body });
+    calls.push({ method: req.method(), path, body, organisation: req.headers()['organisation'] });
     if (req.method() === 'GET' && path === '/api/account/processFlow/byType/manpowerDashboardSettings')
       return reply(record ? { success: true, data: record } : { success: false, errors: 'No config found' });
     const put = path.match(/^\/api\/account\/userConfig\/([0-9a-f]{24})$/);
@@ -188,12 +189,45 @@ test('saved settings load into the form; changes can be discarded or reset to th
   await expect(page.getByText('Unsaved changes')).toBeVisible();
 });
 
-test('without a token the page asks for one; the dashboard itself never calls UserConfig', async ({ page }) => {
-  const replay = await replayIOsense(page);
+test('without a token the Settings page asks for one', async ({ page }) => {
+  await replayIOsense(page);
   await page.goto('/settings');
   await expect(page.getByRole('status', { name: 'Not signed in' })).toBeVisible();
+});
+
+test('the dashboard reads its settings from UserConfig (organisation http://10.102.120.46), applies them, and shows a green dot', async ({ page }) => {
+  await replayIOsense(page);
+  const uc = await replayUserConfig(page, {
+    id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+    config: { version: 1, utilization: { bands: { green: 20, yellow: 10 } }, people: { mode: 'selected', contactIds: ['c-asha', 'c-meera'] } },
+  });
+  await page.goto(`/?token=${GOOD_SSO}`);
+  const dot = page.getByRole('img', { name: 'User config connected' });
+  await expect(dot).toBeVisible();
+  await expect(dot).toHaveAttribute('title', 'Connected to IOsense user config: saved settings applied.');
+  // Only the picked people; Asha's 33% is green with the saved limits (green above 20%).
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma']);
+  await expect(page.getByRole('button', { name: "Open Asha Verma's work list" }).locator('[data-band]')).toHaveAttribute('data-band', 'green');
+  // A read only, with the organisation header; the dashboard never writes.
+  expect(uc.calls.map((c) => [c.method, c.path, c.organisation])).toEqual([['GET', '/api/account/processFlow/byType/manpowerDashboardSettings', 'http://10.102.120.46']]);
+});
+
+test('with nothing saved the dot is green and dashboard-config.json applies; if UserConfig cannot be reached it is red', async ({ page }) => {
+  await replayIOsense(page);
+  await replayUserConfig(page);
   await openSignedIn(page);
-  expect(replay.calls.filter((c) => /userConfig|processFlow/.test(c.path))).toEqual([]);
+  await expect(page.getByRole('img', { name: 'User config connected' })).toHaveAttribute('title', /no settings saved yet/);
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
+
+  const page2 = await page.context().newPage();
+  await atFixedNow(page2);
+  await useTestConfig(page2);
+  await replayIOsense(page2); // answers UserConfig with HTTP 404
+  await openSignedIn(page2);
+  const red = page2.getByRole('img', { name: 'User config not connected' });
+  await expect(red).toBeVisible();
+  await expect(red).toHaveAttribute('title', /^Not connected to IOsense user config: .* Using dashboard-config.json.$/);
+  await expect(page2.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
 });
 
 test("the dashboard's Settings link opens the page, still signed in; its back link returns to the dashboard", async ({ page }) => {

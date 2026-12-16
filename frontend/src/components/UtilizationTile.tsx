@@ -1,5 +1,5 @@
 import { fmtPercent } from '@/lib/format';
-import { utilizationBand, type UtilizationBand } from '@/lib/utilization';
+import { utilizationBand, type BandLimits, type UtilizationBand } from '@/lib/utilization';
 
 /** LG's colour logic: more than 80% green, 60–80% yellow, less than 60% red. Also used for the card bar and the Average Utilization figure. */
 export const BAND_STYLE: Record<UtilizationBand, { tile: string; fill: string; text: string; bar: string; label: string }> = {
@@ -14,15 +14,15 @@ export const BAND_STYLE: Record<UtilizationBand, { tile: string; fill: string; t
  * At 0% (no test started in the range) the tile goes neutral. Above 100% (more standard test time than
  * productive time) the tile is full and the figure shows the real percentage.
  */
-export default function UtilizationTile({ percent, title }: { percent: number; title?: string }) {
+export default function UtilizationTile({ percent, title, bands }: { percent: number; title?: string; bands?: BandLimits }) {
   const level = Math.max(0, Math.min(100, percent));
   const idle = Math.round(level) === 0;
-  const band = BAND_STYLE[utilizationBand(percent)];
+  const band = BAND_STYLE[utilizationBand(percent, bands)];
   const text = idle ? 'text-slate-500' : band.text;
   return (
     <div
       title={title}
-      data-band={idle ? 'none' : utilizationBand(percent)}
+      data-band={idle ? 'none' : utilizationBand(percent, bands)}
       className={`relative w-16 h-16 shrink-0 overflow-hidden rounded-xl border flex flex-col items-center justify-center ${
         idle ? 'border-slate-200 bg-slate-50' : band.tile
       }`}

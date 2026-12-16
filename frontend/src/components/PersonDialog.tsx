@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import UtilizationTile from './UtilizationTile';
 import { ActivityRow, PendingRow, TestRow } from './WorkRows';
 import { avatarColor, fmtTestType, utilizationWorking } from '@/lib/format';
-import type { UtilizationRule } from '@/lib/utilization';
+import type { BandLimits, UtilizationRule } from '@/lib/utilization';
 import { devicePageUrl, planPageUrl } from '@/lib/runtimeConfig';
 import { norm } from '@/lib/text';
 import type { ActivityKind, PersonSummary, StatusDef } from '@/types/workforce';
@@ -12,6 +12,7 @@ interface Props {
   summary: PersonSummary;
   statuses: StatusDef[];
   rule: UtilizationRule;
+  bands?: BandLimits;
   /** Rows per section before "Show more" (which adds this many). */
   pageSize: number;
   /** "Now", for how long approvals have been waiting. */
@@ -32,7 +33,7 @@ const WORK_SECTIONS: { key: string; label: string; color: string; kinds: Activit
  * shows tests only). One list, a section per
  * kind (empty sections left out), newest first (waiting: oldest first), paged inside each section.
  */
-export default function PersonDialog({ summary, statuses, rule, pageSize, asOf, onClose }: Props) {
+export default function PersonDialog({ summary, statuses, rule, bands, pageSize, asOf, onClose }: Props) {
   const { person, tests, activities, waiting } = summary;
   const [query, setQuery] = useState('');
   const [type, setType] = useState('All');
@@ -167,7 +168,7 @@ export default function PersonDialog({ summary, statuses, rule, pageSize, asOf, 
               </span>
             </p>
           </div>
-          <UtilizationTile percent={summary.utilization} title={utilizationWorking(summary, rule)} />
+          <UtilizationTile percent={summary.utilization} title={utilizationWorking(summary, rule)} bands={bands} />
           <button onClick={onClose} className="-mr-1 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

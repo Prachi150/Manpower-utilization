@@ -4,11 +4,13 @@ import { latestReportLinks, RTMS_TABLES, toRtmsWork, type RtmsRows, type RtmsTab
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { shownStatuses } from '@/lib/status';
 import { toTests } from '@/lib/tests';
+import { toUtilizationRule } from '@/lib/dashboardSettings';
 import { buildWorkforce } from '@/lib/workforce';
 import type { Range, Test, WorkforceView } from '@/types/workforce';
 import { fetchContacts } from './iosense/contacts';
 import { fetchTableRows } from './iosense/tables';
 import { fetchTestLogs } from './iosense/testLogs';
+import { loadSettings, type SettingsRecord } from './iosense/userConfig';
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -52,9 +54,15 @@ function loadRtms(refresh: boolean): Promise<RtmsLoad> {
 export async function loadWorkforce(range: Range, opts: { asOf: number; signal?: AbortSignal; refresh?: boolean }): Promise<WorkforceView> {
   const cfg = runtimeConfig();
   const rtms: Promise<RtmsLoad> = cfg.rtms.enabled ? loadRtms(!!opts.refresh) : Promise.resolve({ rows: {}, failed: [] });
-  const [contactsResult, rtmsResult, ...deviceResults] = await Promise.allSettled([
+  // The settings saved on the Settings page (IOsense UserConfig, a read). Never blocks the dashboard: without them dashboard-config.json applies.
+  const settings = loadSettings().then(
+    (record): { record: SettingsRecord | null; error?: string } => ({ record }),
+    (e: unknown) => ({ record: null, error: message(e) }),
+  );
+  const [contactsResult, rtmsResult, settingsResult, ...deviceResults] = await Promise.allSettled([
     fetchContacts(opts.signal),
     rtms,
+    settings,
     ...cfg.devices.map((d) => fetchTestLogs(d.devID, range.start, range.end, opts.signal)),
   ]);
   const rtmsLoad = rtmsResult.status === 'fulfilled' ? (rtmsResult.value as RtmsLoad) : { rows: {}, failed: [] };
@@ -93,6 +101,13 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
 
   const contacts = contactsResult.value as Awaited<ReturnType<typeof fetchContacts>>;
   const people = buildPeople(contacts, cfg.people);
+  const read = settingsResult.status === 'fulfilled' ? (settingsResult.value as Awaited<typeof settings>) : { record: null, error: message(settingsResult.reason) };
+  const saved = read.record?.settings;
+  const userConfig = read.error
+    ? { state: 'failed' as const, message: `Not connected to IOsense user config: ${read.error} Using dashboard-config.json.` }
+    : saved
+      ? { state: 'loaded' as const, message: 'Connected to IOsense user config: saved settings applied.', updatedAt: read.record?.updatedAt ?? null }
+      : { state: 'none' as const, message: 'Connected to IOsense user config: no settings saved yet, using dashboard-config.json.' };
   return buildWorkforce({
     tests,
     activities: work.activities,
@@ -107,7 +122,10 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
     labDomains: cfg.people.includeEmailDomains,
     excludedDomains: cfg.people.excludeEmailDomains,
     statuses: shownStatuses(cfg.statuses),
-    utilization: cfg.utilization,
+    utilization: saved ? toUtilizationRule(saved) : cfg.utilization,
+    bands: saved?.utilization.bands,
+    onlyContactIds: saved?.people.mode === 'selected' ? saved.people.contactIds : undefined,
+    userConfig,
     notices,
   });
 }

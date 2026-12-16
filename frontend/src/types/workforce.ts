@@ -143,6 +143,19 @@ export interface WorkforceView {
   statuses: StatusDef[];
   /** The utilization rule the figures use (Time Calculation rows, samples, shift, breaks, working days). */
   utilizationRule: import('@/lib/utilization').UtilizationRule;
+  /** Colour limits (UserConfig settings, else 80 / 60). */
+  bands: import('@/lib/utilization').BandLimits;
+  /** Whether the dashboard reached its settings in IOsense UserConfig (the header's dot). */
+  userConfig: UserConfigStatus;
   /** How the IOsense contact list became the people shown. */
   contactStats?: import('@/lib/people').ContactStats;
+}
+
+/** The dashboard's read of its settings from IOsense UserConfig. */
+export interface UserConfigStatus {
+  /** loaded: saved settings applied; none: reached, nothing saved (dashboard-config.json applies); failed: not reached. */
+  state: 'loaded' | 'none' | 'failed';
+  /** For the dot's tooltip. */
+  message: string;
+  updatedAt?: string | null;
 }
