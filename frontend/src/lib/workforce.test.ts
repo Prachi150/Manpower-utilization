@@ -4,7 +4,7 @@ import { buildPeople } from './people';
 import { classifyTest, shownStatuses } from './status';
 import { toTest } from './tests';
 import { parseConfig } from './runtimeConfig';
-import { LOGIC_SHEET_RULE, rowMinutes, standardTimeFor, utilization, utilizationBand, workingDaysIn } from './utilization';
+import { LOGIC_SHEET_RULE, minutesInRange, rowMinutes, standardTimeFor, utilization, utilizationBand, workingDaysIn } from './utilization';
 import { shiftHours } from './format';
 import { buildWorkforce, byUtilization, hasApprovals, hasTests, totals } from './workforce';
 import type { Activity, PendingApproval, Test } from '@/types/workforce';
@@ -40,18 +40,32 @@ describe('toTest', () => {
 
 describe('utilization (Manpower Utilization Calculation.xlsx: Logic and Time Calculation sheets)', () => {
   it('works the Logic sheet example with the Time Calculation times: 4 UV tests × 102 min ÷ (480 − 75) min', () => {
-    const u = utilization([at(1), at(3), at(5), at(7)].map((start) => ({ start, testName: 'Ultraviolet Rays Test', sampleQuantity: 5 })), day);
+    const u = utilization([at(1), at(3), at(5), at(7)].map((start) => ({ start, end: start + H, testName: 'Ultraviolet Rays Test', sampleQuantity: 5 })), day);
     expect(u).toMatchObject({ testsCounted: 4, testsMatched: 4, workingDays: 1 });
     expect(u.assignedHours * 60).toBeCloseTo(408, 6);
     expect(u.totalHours * 60).toBeCloseTo(405, 6);
     expect(u.percent).toBeCloseTo((408 / 405) * 100, 6);
   });
-  it('counts a test once, in the range where it starts', () => {
-    const u = utilization([day.start - 10 * H, at(23), day.end + H].map((start) => ({ start, testName: 'THB Test' })), day);
-    expect(u.testsCounted).toBe(1);
+  it('splits a test over its life: prep and setup on the start day, monitoring every working day it runs, the rest on the end day', () => {
+    // THB Test: prep 10 + setup 10 | monitoring 30 | unloading 10 + measurement 12 + analysis 20 + report 15 + upload 5 = 62.
+    const thb = (start: number, end: number, sampleQuantity?: number) => minutesInRange({ start, end, testName: 'THB Test', sampleQuantity }, day).minutes;
+    expect(thb(at(9), at(12))).toBe(112); // starts and ends today: the whole standard time
+    expect(thb(at(9), day.end + 48 * H)).toBe(20 + 30); // started today, still running
+    expect(thb(day.start - 48 * H, day.end + 48 * H)).toBe(30); // running all day: monitoring only (e.g. a 45-day test)
+    expect(thb(day.start - 48 * H, at(15))).toBe(30 + 62); // ends today
+    expect(thb(day.start - 48 * H, day.start - 24 * H)).toBe(0); // over before today
+    // 10 samples: start and end steps double, monitoring stays 30.
+    expect(thb(at(9), day.end + 48 * H, 10)).toBe(40 + 30);
+    expect(thb(day.start - 48 * H, day.end + 48 * H, 10)).toBe(30);
+    // Over a week a running test is monitored on each working day (Mon–Sat), not on Sunday.
+    const week = { start: Date.parse('2026-11-01T00:00:00+05:30'), end: Date.parse('2026-11-07T23:59:59.999+05:30') };
+    expect(minutesInRange({ start: week.start - 48 * H, end: week.end + 48 * H, testName: 'THB Test' }, week).minutes).toBe(6 * 30);
+    const u = utilization([{ start: day.start - 48 * H, end: day.end + 48 * H, testName: 'THB Test' }, { start: day.start - 48 * H, end: day.start - 24 * H, testName: 'THB Test' }], day);
+    expect(u).toMatchObject({ testsCounted: 1 });
+    expect(u.percent).toBeCloseTo((30 / 405) * 100, 6);
   });
   it('is not capped at 100% and is 0 with no tests', () => {
-    expect(utilization(Array.from({ length: 6 }, () => ({ start: at(9), testName: 'Spike test' })), day).percent).toBeCloseTo((6 * 99 * 100) / 405, 6);
+    expect(utilization(Array.from({ length: 6 }, () => ({ start: at(9), end: at(10), testName: 'Spike test' })), day).percent).toBeCloseTo((6 * 99 * 100) / 405, 6);
     expect(utilization([], day)).toMatchObject({ testsCounted: 0, assignedHours: 0, percent: 0 });
   });
   it('counts working days (Mon–Sat by default) in the local calendar', () => {
@@ -62,7 +76,7 @@ describe('utilization (Manpower Utilization Calculation.xlsx: Logic and Time Cal
     expect(utilization([], week).totalHours).toBeCloseTo((6 * 405) / 60, 6);
     // A Sunday-only range still has one day of productive time, so a Sunday test does not divide by zero.
     const sunday = { start: week.start, end: Date.parse('2026-11-01T23:59:59.999+05:30') };
-    expect(utilization([{ start: sunday.start + H, testName: 'Drop test' }], sunday)).toMatchObject({ workingDays: 1, testsCounted: 1 });
+    expect(utilization([{ start: sunday.start + H, end: sunday.start + 2 * H, testName: 'Drop test' }], sunday)).toMatchObject({ workingDays: 1, testsCounted: 1 });
   });
   it("sums the sheet's eight steps for 5 samples (not its Total column, which also adds the unit-time and multiplier columns)", () => {
     const total = (t: string) => standardTimeFor({ testName: t }, LOGIC_SHEET_RULE).minutes;
@@ -117,7 +131,7 @@ describe('utilization (Manpower Utilization Calculation.xlsx: Logic and Time Cal
     ];
     for (const [testName, test, minutes, matched] of cases)
       expect([testName, standardTimeFor({ testName }, LOGIC_SHEET_RULE)]).toEqual([testName, { test, minutes, matched, samples: 5 }]);
-    const u = utilization(['THB Test', 'Elongation (t7)', 'Withstand Voltage'].map((testName) => ({ start: at(9), testName })), day);
+    const u = utilization(['THB Test', 'Elongation (t7)', 'Withstand Voltage'].map((testName) => ({ start: at(9), end: at(10), testName })), day);
     expect(u).toMatchObject({ testsCounted: 3, testsMatched: 2 });
     expect(u.assignedHours * 60).toBe(112 + 97 + 99);
   });

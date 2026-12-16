@@ -165,11 +165,11 @@ export function workingDaysIn(range: Range, workingDays: readonly number[]): num
 }
 
 export interface Utilization {
-  /** Tests that started in the range: the "Number of Test" in the sheet. */
+  /** Tests with work in the range: started, running on a working day, or ended in it. */
   testsCounted: number;
   /** How many of those matched a Time Calculation row by name (the rest took the default row). */
   testsMatched: number;
-  /** Standard test time for those tests, in hours. */
+  /** Standard test time in the range, in hours. */
   assignedHours: number;
   /** Productive hours available in the range. */
   totalHours: number;
@@ -179,24 +179,57 @@ export interface Utilization {
   percent: number;
 }
 
+/** Steps done when a test starts, and when it ends; monitoring is the rest, done every working day it runs. */
+export const START_STEPS = ['preparation', 'setupLoading'] as const;
+export const END_STEPS = ['unloading', 'measurement', 'analysis', 'report', 'upload'] as const;
+
 /**
- * The one place utilization is defined. A test is counted once, in the range where it starts,
- * because that is when the person prepares, sets up and loads it; a test carried over from an
- * earlier range is shown on the card but not counted again.
+ * A test's standard minutes that fall in the range (user, 16 Dec 2026), split over its life:
+ *   start day        sample preparation + setup & loading
+ *   each working day monitoring (30 min: a check every 4 hours of an 8-hour shift) while it runs
+ *   end day          unloading + measurement & inspection + result analysis + report + upload
+ * Start and end steps grow with samples above the base (as rowMinutes); monitoring does not.
+ * A test that starts and ends on one working day counts its whole standard time.
+ */
+export function minutesInRange(
+  test: { start: number; end: number; testName: string; sampleQuantity?: number | null },
+  range: Range,
+  rule: UtilizationRule = LOGIC_SHEET_RULE,
+): { minutes: number; standard: TestStandard } {
+  const standard = standardTimeFor(test, rule);
+  const hit = matchRow(test.testName, rule);
+  const row = hit ?? rule.standardTimes.find((x) => x.test === rule.defaultTest) ?? rule.standardTimes[rule.standardTimes.length - 1];
+  if (!row) return { minutes: 0, standard };
+  const scale = standard.samples / rule.baseSamples;
+  const sum = (keys: readonly (keyof TestSteps)[]) => keys.reduce((m, k) => m + row.steps[k], 0) * scale;
+  const end = Math.max(test.start, test.end);
+  const within = (t: number) => t >= range.start && t <= range.end;
+  let minutes = 0;
+  if (within(test.start)) minutes += sum(START_STEPS);
+  if (within(end)) minutes += sum(END_STEPS);
+  const from = Math.max(test.start, range.start);
+  const to = Math.min(end, range.end);
+  if (to >= from) minutes += row.steps.monitoring * workingDaysIn({ start: from, end: to }, rule.workingDays);
+  return { minutes, standard };
+}
+
+/**
+ * The one place utilization is defined: the standard minutes of the person's tests that fall in the
+ * range (minutesInRange), divided by the range's productive minutes (working days × (shift − breaks)).
  */
 export function utilization(
-  tests: readonly { start: number; testName: string; sampleQuantity?: number | null }[],
+  tests: readonly { start: number; end: number; testName: string; sampleQuantity?: number | null }[],
   range: Range,
   rule: UtilizationRule = LOGIC_SHEET_RULE,
 ): Utilization {
-  const counted = tests.filter((t) => t.start >= range.start && t.start <= range.end).map((t) => standardTimeFor(t, rule));
+  const counted = tests.map((t) => minutesInRange(t, range, rule)).filter((t) => t.minutes > 0);
   const testsCounted = counted.length;
   const testMinutes = counted.reduce((sum, t) => sum + t.minutes, 0);
   const workingDays = Math.max(1, workingDaysIn(range, rule.workingDays));
   const productive = workingDays * productiveMinutesPerDay(rule);
   return {
     testsCounted,
-    testsMatched: counted.filter((t) => t.matched).length,
+    testsMatched: counted.filter((t) => t.standard.matched).length,
     assignedHours: testMinutes / 60,
     totalHours: productive / 60,
     workingDays,

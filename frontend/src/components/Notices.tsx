@@ -33,19 +33,17 @@ export function UnmatchedNames({ names }: { names: UnmatchedName[] }) {
   if (!names.length) return null;
   const items = names.reduce((s, n) => s + n.tests, 0);
   return (
-    <section aria-label="Unmatched names" className="mt-6 rounded-lg border border-amber-200 bg-amber-50">
+    // A small closed tag by default; the full explanation is its tooltip, the list opens on click.
+    <section aria-label="Unmatched names" className={open ? 'mt-6 rounded-lg border border-amber-200 bg-amber-50' : 'mt-6'}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-amber-800"
+        title={`${names.length} name${names.length === 1 ? '' : 's'} could not be tied to one person, so ${items} item${items === 1 ? ' is' : 's are'} not on any card. Click to ${open ? 'hide' : 'see'} them.`}
+        className={`inline-flex items-center gap-1.5 text-left text-[11px] text-amber-800 ${open ? 'px-3 py-1.5' : 'rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 hover:bg-amber-100'}`}
       >
-        <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden />
-        <span className="truncate">
-          <b className="font-semibold">Unmatched names:</b> {names.length} name{names.length === 1 ? '' : 's'} could not be tied to one person, so{' '}
-          {items} item{items === 1 ? ' is' : 's are'} not on any card.
-        </span>
-        <span className="ml-auto shrink-0 font-medium text-blue-600">{open ? 'Hide' : 'Show'}</span>
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+        {names.length} unmatched name{names.length === 1 ? '' : 's'}
       </button>
       {open && (
         <div className="border-t border-amber-100 px-4 pb-3 pt-2">

@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import type { StatusDef, Test } from '@/types/workforce';
 
-const PREVIEW = 5;
+/** Tests listed in an open row; the rest are in the person's popup. */
+const PREVIEW = 3;
 
 /**
  * Count per status, as accordion rows: each row is a bordered button (the whole row toggles), with a
@@ -11,15 +12,16 @@ const PREVIEW = 5;
  * Clicks inside the rows stay off the card; the rest of the card opens the person's popup.
  */
 export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef[]; tests: Test[] }) {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  // One row open at a time: opening a row closes the other, so every card keeps the same height.
+  const [openKey, setOpenKey] = useState<string | null>(null);
 
   return (
     <div className="mt-2.5">
-      <p className="text-sm font-bold text-slate-800 mb-1">Test Status Breakdown</p>
+      <p className="text-sm font-medium text-slate-700 mb-1">Test Status Breakdown</p>
       <div className="space-y-1.5">
         {statuses.map((s) => {
           const list = tests.filter((t) => t.status === s.key);
-          const isOpen = open[s.key] && list.length > 0;
+          const isOpen = openKey === s.key && list.length > 0;
           return (
             <div
               key={s.key}
@@ -30,12 +32,12 @@ export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef
                 disabled={!list.length}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setOpen({ ...open, [s.key]: !isOpen });
+                  setOpenKey(isOpen ? null : s.key);
                 }}
                 onKeyDown={(e) => e.stopPropagation()}
                 aria-expanded={!!isOpen}
                 aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${s.label}`}
-                className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 enabled:cursor-pointer disabled:cursor-default focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-slate-700 enabled:hover:bg-slate-100 enabled:cursor-pointer disabled:cursor-default focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
               >
                 <span
                   aria-hidden
@@ -49,7 +51,7 @@ export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef
                 </span>
                 <span className={`w-2.5 h-2.5 shrink-0 rounded-sm ${s.color}`} />
                 <span className={list.length ? '' : 'text-slate-400'}>{s.label}</span>
-                <span className={`ml-auto font-bold tabular-nums ${list.length ? 'text-slate-900' : 'text-slate-400'}`}>{list.length}</span>
+                <span className={`ml-auto font-semibold tabular-nums ${list.length ? 'text-slate-900' : 'text-slate-400'}`}>{list.length}</span>
               </button>
               {isOpen && (
                 <div className="relative mx-2 mb-2 mt-0.5 pl-3">
@@ -67,7 +69,7 @@ export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => e.stopPropagation()}
-                            className="shrink-0 text-xs font-bold text-indigo-600 hover:underline"
+                            className="shrink-0 text-xs font-medium text-indigo-600 hover:underline"
                             aria-label={`Open the result report for ${t.testName}`}
                           >
                             Report ↗

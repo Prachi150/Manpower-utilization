@@ -29,6 +29,15 @@
         ],
         "createdAt": "2026-12-14T13:33:05.725Z",
         "reason": "Claude triage: remaining hit is the remove (✕) button, gray on white at rest and red-600 on red-50 only on hover; error-state inputs fixed to red-900 text"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/components/settings/ui.tsx"
+        ],
+        "createdAt": "2026-12-16T07:24:50.363Z",
+        "reason": "Claude triage: ternary class string; slate-900 text only with bg-white (valid input), the red-50 error state uses red-900 text"
       }
     ]
   }

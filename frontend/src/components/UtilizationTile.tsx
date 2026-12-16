@@ -1,7 +1,7 @@
 import { fmtPercent } from '@/lib/format';
 import { utilizationBand, type UtilizationBand } from '@/lib/utilization';
 
-/** LG's colour logic: more than 80% green, 60–80% yellow, less than 60% red. Also used for the card bar and the legend. */
+/** LG's colour logic: more than 80% green, 60–80% yellow, less than 60% red. Also used for the card bar and the Average Utilization figure. */
 export const BAND_STYLE: Record<UtilizationBand, { tile: string; fill: string; text: string; bar: string; label: string }> = {
   green: { tile: 'border-emerald-300 bg-emerald-50', fill: 'border-emerald-400/70 bg-emerald-200', text: 'text-emerald-800', bar: 'bg-emerald-500', label: 'More than 80%' },
   yellow: { tile: 'border-yellow-300 bg-yellow-50', fill: 'border-yellow-400/70 bg-yellow-200', text: 'text-yellow-800', bar: 'bg-yellow-400', label: '60–80%' },
@@ -28,22 +28,8 @@ export default function UtilizationTile({ percent, title }: { percent: number; t
       }`}
     >
       {!idle && <div aria-hidden className={`absolute inset-x-0 bottom-0 border-t ${band.fill}`} style={{ height: `${level}%` }} />}
-      <p className={`relative text-xl font-extrabold leading-none tabular-nums ${text}`}>{fmtPercent(Math.max(0, percent))}</p>
-      <p className={`relative mt-1 text-[10px] font-bold ${text}`}>Utilization</p>
+      <p className={`relative text-xl font-bold leading-none tabular-nums ${text}`}>{fmtPercent(Math.max(0, percent))}</p>
+      <p className={`relative mt-1 text-[10px] font-medium ${text}`}>Utilization</p>
     </div>
-  );
-}
-
-/** The colour key: "● More than 80% ● 60–80% ● Less than 60%". */
-export function BandLegend() {
-  return (
-    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1" aria-label="Utilization colours">
-      {(['green', 'yellow', 'red'] as const).map((b) => (
-        <span key={b} className="inline-flex items-center gap-1">
-          <span aria-hidden className={`w-2.5 h-2.5 rounded-full ${BAND_STYLE[b].bar}`} />
-          {BAND_STYLE[b].label}
-        </span>
-      ))}
-    </span>
   );
 }

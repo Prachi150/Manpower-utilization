@@ -1,6 +1,6 @@
 /* Display formats. Times show in the browser's zone (IST for LG's users). */
 import type { PersonSummary } from '@/types/workforce';
-import { productiveMinutesPerDay, rowMinutes, type TestStandard, type UtilizationRule } from './utilization';
+import { productiveMinutesPerDay, type UtilizationRule } from './utilization';
 
 const HOUR = 3_600_000;
 
@@ -56,26 +56,14 @@ export function shiftHours(s: Pick<PersonSummary, 'workingDays'>, rule: Utilizat
   };
 }
 
-/** A test's standard time for its label and tooltip: "Std 174 min · 10 samples", "UV Test, 10 samples: 30 min monitoring + 72 min × 10 ÷ 5". */
-export function standardLabel(st: TestStandard, rule: UtilizationRule): { text: string; title: string } {
-  const row = rule.standardTimes.find((r) => r.test === st.test);
-  const perSample = row ? Math.round((rowMinutes(row.steps, rule.baseSamples, rule.baseSamples) - row.steps.monitoring) * 10) / 10 : 0;
-  const more = st.samples > rule.baseSamples;
-  const text = `Std ${Math.round(st.minutes)} min${more ? ` · ${st.samples} samples` : ''}${st.matched ? '' : ' · default'}`;
-  const source = st.matched ? `Time Calculation sheet: ${st.test}` : `Not in the Time Calculation sheet, so timed as ${st.test} (the default)`;
-  const how = more
-    ? `${st.samples} samples: ${row?.steps.monitoring ?? 0} min monitoring + ${perSample} min for the other steps × ${st.samples} ÷ ${rule.baseSamples}`
-    : `up to ${rule.baseSamples} samples: the sheet's time as it is`;
-  return { text, title: `${source}; ${how} = ${Math.round(st.minutes * 10) / 10} min` };
-}
-
 /** How a person's utilization was worked out, for a tooltip: "4 tests started in this range = 5.7 h standard time (3 timed from …), of 47.3 h productive (…)". */
 export function utilizationWorking(s: Pick<PersonSummary, 'testsCounted' | 'testsMatched' | 'assignedHours' | 'totalHours'>, rule: UtilizationRule): string {
   const perDay = productiveMinutesPerDay(rule);
   const days = perDay ? Math.round((s.totalHours * 60) / perDay) : 0;
   return (
-    `${s.testsCounted} test${s.testsCounted === 1 ? '' : 's'} started in this range = ${fmtHours(s.assignedHours)} standard time ` +
-    `(${s.testsMatched} matched to the Time Calculation sheet, ${s.testsCounted - s.testsMatched} not listed there and timed as ${rule.defaultTest}), ` +
+    `${s.testsCounted} test${s.testsCounted === 1 ? '' : 's'} with work in this range = ${fmtHours(s.assignedHours)} standard time ` +
+    `(prep and setup on the start day, monitoring each working day it runs, unloading to upload on the end day; ` +
+    `${s.testsMatched} matched to the Time Calculation sheet, ${s.testsCounted - s.testsMatched} not listed there and timed as ${rule.defaultTest}), ` +
     `of ${fmtHours(s.totalHours)} productive (${days} working day${days === 1 ? '' : 's'} × ${perDay} min: ${rule.shiftMinutes} min shift − ${rule.breakMinutes} min lunch, tea and meeting)`
   );
 }

@@ -8,16 +8,14 @@ import KPISection, { type CardFilter } from './KPISection';
 import { DataNotices, UnmatchedNames } from './Notices';
 import PersonDialog from './PersonDialog';
 import SignInNotice from './SignInNotice';
-import { BandLegend } from './UtilizationTile';
 import { useWorkforce } from '@/hooks/useWorkforce';
-import { rangeLabel } from '@/lib/format';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { WORK_FILTERS, byDepartment, byUtilization, hasWork, totals, type WorkKind } from '@/lib/workforce';
 import type { ContactStats } from '@/lib/people';
 import type { PersonSummary } from '@/types/workforce';
 
-/** The range the page opens on: the current month, from the 1st to the end of today. */
-const DEFAULT_PRESET = 'Current Month';
+/** The range the page opens on: today. */
+const DEFAULT_PRESET = 'Today';
 const defaultRange = (): DateRange => ({ ...computePreset(DEFAULT_PRESET), presetLabel: DEFAULT_PRESET, periodicity: getPeriodicityOptions(DEFAULT_PRESET)[0] });
 
 /** "from 117 contacts · −11 excluded domains · −1 duplicate": why the contact list and the people shown differ. */
@@ -194,13 +192,7 @@ export default function ManpowerDashboard() {
                   </div>
                 ) : (
                   <>
-                    <div className="mb-2 flex items-center justify-between gap-3">
-                      <p className="text-xs text-slate-500">
-                        {people.length} {people.length === 1 ? 'person' : 'people'} · sorted by utilization
-                        <span className="ml-3 font-medium text-slate-600">
-                          <BandLegend />
-                        </span>
-                      </p>
+                    <div className="mb-2 flex items-center justify-end gap-3">
                       <button
                         type="button"
                         role="switch"
@@ -253,7 +245,6 @@ export default function ManpowerDashboard() {
           key={`${selected.person.id}|${view.asOf}`}
           summary={view.people.find((p) => p.person.id === selected.person.id) ?? selected}
           statuses={view.statuses}
-          rangeLabel={rangeLabel(range)}
           rule={view.utilizationRule}
           pageSize={cfg.taskBoard.pageSize}
           asOf={view.asOf}

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import UtilizationTile from './UtilizationTile';
 import { ActivityRow, PendingRow, TestRow } from './WorkRows';
-import { avatarColor, fmtHours, fmtTestType, shiftHours, utilizationWorking } from '@/lib/format';
+import { avatarColor, fmtTestType, utilizationWorking } from '@/lib/format';
 import type { UtilizationRule } from '@/lib/utilization';
 import { devicePageUrl, planPageUrl } from '@/lib/runtimeConfig';
 import { norm } from '@/lib/text';
@@ -11,7 +11,6 @@ import type { ActivityKind, PersonSummary, StatusDef } from '@/types/workforce';
 interface Props {
   summary: PersonSummary;
   statuses: StatusDef[];
-  rangeLabel: string;
   rule: UtilizationRule;
   /** Rows per section before "Show more" (which adds this many). */
   pageSize: number;
@@ -33,14 +32,13 @@ const WORK_SECTIONS: { key: string; label: string; color: string; kinds: Activit
  * shows tests only). One list, a section per
  * kind (empty sections left out), newest first (waiting: oldest first), paged inside each section.
  */
-export default function PersonDialog({ summary, statuses, rangeLabel, rule, pageSize, asOf, onClose }: Props) {
-  const hours = shiftHours(summary, rule);
+export default function PersonDialog({ summary, statuses, rule, pageSize, asOf, onClose }: Props) {
   const { person, tests, activities, waiting } = summary;
   const [query, setQuery] = useState('');
   const [type, setType] = useState('All');
   const [shown, setShown] = useState<Record<string, number>>({});
-  // Sections are accordions: all open at first; a header click collapses or expands one.
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // Sections start open, except Waiting for approval; a header click opens or closes one.
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -64,7 +62,6 @@ export default function PersonDialog({ summary, statuses, rangeLabel, rule, page
   );
   const visibleWork = activities.filter((a) => hit(a.title, a.planId, a.stage, a.detail));
   const visibleWaiting = waiting.filter((w) => hit(w.title, w.planId, w.stage));
-  const others = activities.length + waiting.length;
 
   // A new search or filter starts every section from its first page.
   const filter = (apply: () => void) => {
@@ -75,14 +72,14 @@ export default function PersonDialog({ summary, statuses, rangeLabel, rule, page
   /** One section of the list: a header that opens or collapses it, the first rows, and "Show more". */
   const section = <T,>(key: string, label: string, color: string, list: T[], render: (item: T) => React.ReactNode) => {
     const limit = shown[key] ?? pageSize;
-    const open = !collapsed[key];
+    const open = expanded[key] ?? key !== 'waiting';
     return (
       <section key={key} aria-label={label}>
         {/* A bar per section, with a strip in the section's colour and a round chevron, so sections read apart. */}
         <h3 className="sticky top-0 z-10">
           <button
             type="button"
-            onClick={() => setCollapsed({ ...collapsed, [key]: open })}
+            onClick={() => setExpanded({ ...expanded, [key]: !open })}
             aria-expanded={open}
             className="relative flex w-full items-center gap-2.5 border-y border-slate-200 bg-slate-100 py-2.5 pl-5 pr-4 text-left hover:bg-slate-200/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
           >
@@ -98,7 +95,6 @@ export default function PersonDialog({ summary, statuses, rangeLabel, rule, page
             <span className={`w-2.5 h-2.5 shrink-0 rounded-sm ${color}`} aria-hidden />
             <span className="text-sm font-bold text-slate-900">{label}</span>
             <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-bold tabular-nums text-slate-700">{list.length}</span>
-            <span className="ml-auto text-xs font-semibold text-indigo-600">{open ? 'Collapse' : 'Expand'}</span>
           </button>
         </h3>
         {open && (
@@ -132,7 +128,7 @@ export default function PersonDialog({ summary, statuses, rangeLabel, rule, page
     has && parts.push({ key, node: section(key, label, color, list, render) });
   for (const s of statuses) {
     add(s.key, s.label, s.color, tests.some((t) => t.status === s.key), visibleTests.filter((t) => t.status === s.key), (t) => (
-      <TestRow key={t.id} test={t} dot={s.color} deviceUrl={devicePageUrl(t.devID)} rule={rule} />
+      <TestRow key={t.id} test={t} dot={s.color} deviceUrl={devicePageUrl(t.devID)} />
     ));
   }
   for (const c of WORK_SECTIONS) {
@@ -170,21 +166,6 @@ export default function PersonDialog({ summary, statuses, rangeLabel, rule, page
                 Contact ID {person.id}
               </span>
             </p>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-              <span className="rounded bg-slate-100 px-1.5 py-0.5">{rangeLabel}</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5" title={utilizationWorking(summary, rule)}>
-                Test time <b className="text-slate-900">{fmtHours(summary.assignedHours)}</b> / {fmtHours(summary.totalHours)} productive
-              </span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 tabular-nums">
-                Shift {fmtHours(hours.shift)} − lunch, tea &amp; meeting {fmtHours(hours.breaks)} = {fmtHours(hours.productive)} productive
-              </span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5">
-                <b className="text-slate-900">{tests.length}</b> test{tests.length === 1 ? '' : 's'}
-              </span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5">
-                <b className="text-slate-900">{others}</b> other item{others === 1 ? '' : 's'}
-              </span>
-            </div>
           </div>
           <UtilizationTile percent={summary.utilization} title={utilizationWorking(summary, rule)} />
           <button onClick={onClose} className="-mr-1 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
