@@ -24,7 +24,7 @@ export default function InspectorCard({ summary, statuses, rule, bands, onSelect
       onClick={open}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), open())}
       aria-label={`Open ${person.name}'s work list`}
-      className="flex h-[24rem] flex-col bg-white rounded-xl shadow-sm border border-slate-100 p-3.5 cursor-pointer hover:border-indigo-300 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-indigo-400"
+      className="flex h-[26rem] flex-col bg-white rounded-xl shadow-sm border border-slate-100 p-3.5 cursor-pointer hover:border-indigo-300 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-indigo-400"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -42,6 +42,8 @@ export default function InspectorCard({ summary, statuses, rule, bands, onSelect
         <UtilizationTile percent={summary.utilization} title={utilizationWorking(summary, rule)} bands={bands} />
       </div>
 
+      {/* The body takes the room left and never pushes into the footer, whatever the fonts. */}
+      <div className="min-h-0 flex-1 overflow-hidden">
       {summary.tests.length > 0 ? (
         <>
           <div className="mt-2.5">
@@ -63,8 +65,9 @@ export default function InspectorCard({ summary, statuses, rule, bands, onSelect
         <p className="mt-2.5 text-sm text-slate-500">No tests in this range</p>
       )}
 
+      </div>
       {/* Pinned to the card's bottom right: every card has the same height. */}
-      <p className="mt-auto pt-2 text-right text-sm font-medium text-indigo-600">
+      <p className="shrink-0 pt-2 text-right text-sm font-medium text-indigo-600">
         View all →
       </p>
     </div>

@@ -362,10 +362,10 @@ test("clicking a person opens a popup listing their work: a section per status, 
   await page.keyboard.press('Escape');
   await expect(board).toHaveCount(0);
   // The dashboard stays behind the popup; a click outside it or the close button closes it too.
-  await card(page, 'Meera Iyer').click();
+  await card(page, 'Meera Iyer').locator('h3').click();
   await page.mouse.click(5, 450);
   await expect(board).toHaveCount(0);
-  await card(page, 'Asha Verma').click();
+  await card(page, 'Asha Verma').locator('h3').click();
   await page.getByRole('dialog', { name: 'Asha Verma tasks' }).getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -406,14 +406,16 @@ test('people outside the chambers: approvals waiting on them, approvals given an
   // Only the sections Deepa has anything in: the approvals she gave, then (last) what waits on her.
   expect(await board.locator('section').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))).toEqual(['Approvals given', 'Waiting for approval']);
   const waiting = board.getByRole('region', { name: 'Waiting for approval' });
-  // Waiting for approval starts collapsed; its header expands and collapses it.
+  // RTMS sections start collapsed; a header expands and collapses its section.
   const waitingHeader = waiting.getByRole('button', { name: /Waiting for approval/ });
   await expect(waitingHeader).toHaveAttribute('aria-expanded', 'false');
   await expect(waiting.locator('article')).toHaveCount(0);
   await waitingHeader.click();
   await expect(waitingHeader).toHaveAttribute('aria-expanded', 'true');
-  // Other sections start open.
-  await expect(board.getByRole('region', { name: 'Approvals given' }).getByRole('button', { name: /Approvals given/ })).toHaveAttribute('aria-expanded', 'true');
+  // Approvals given starts closed too (only test-status sections start open).
+  const givenHeader = board.getByRole('region', { name: 'Approvals given' }).getByRole('button', { name: /Approvals given/ });
+  await expect(givenHeader).toHaveAttribute('aria-expanded', 'false');
+  await givenHeader.click();
   // Oldest first: the report has waited since 08:00, the plan since Lab PIC approved it at 10:00.
   await expect(waiting.locator('article')).toHaveCount(2);
   await expect(waiting.locator('article').nth(0)).toContainText('Compressor endurance plan');

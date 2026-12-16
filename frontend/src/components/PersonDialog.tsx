@@ -38,7 +38,7 @@ export default function PersonDialog({ summary, statuses, rule, bands, pageSize,
   const [query, setQuery] = useState('');
   const [type, setType] = useState('All');
   const [shown, setShown] = useState<Record<string, number>>({});
-  // Sections start open, except Waiting for approval; a header click opens or closes one.
+  // Test-status sections start open; approvals, uploads, plans and waiting start closed. A header click opens or closes one.
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const panel = useRef<HTMLDivElement>(null);
 
@@ -73,7 +73,7 @@ export default function PersonDialog({ summary, statuses, rule, bands, pageSize,
   /** One section of the list: a header that opens or collapses it, the first rows, and "Show more". */
   const section = <T,>(key: string, label: string, color: string, list: T[], render: (item: T) => React.ReactNode) => {
     const limit = shown[key] ?? pageSize;
-    const open = expanded[key] ?? key !== 'waiting';
+    const open = expanded[key] ?? statuses.some((s) => s.key === key);
     return (
       <section key={key} aria-label={label}>
         {/* A bar per section, with a strip in the section's colour and a round chevron, so sections read apart. */}
