@@ -46,8 +46,8 @@ test('without a token the page says how to open it (no form); a token added to t
 
   const logs = calls.filter((c) => c.path.includes('/LGEC/testLogs/'));
   expect(new Set(logs.map((c) => (c.body as { devID: string }).devID)).size).toBe(13);
-  // Today: 2 Nov 00:00 IST to the end of the day.
-  expect(logs[0].body).toEqual({ startTime: '2026-11-01T18:30:00.000Z', endTime: '2026-11-02T18:29:59.999Z', devID: expect.any(String), search: {} });
+  // Today's test logs, loaded from 13 days earlier (20 Oct 00:00 IST) for the 7-working-day trend, to the end of today.
+  expect(logs[0].body).toEqual({ startTime: '2026-10-19T18:30:00.000Z', endTime: '2026-11-02T18:29:59.999Z', devID: expect.any(String), search: {} });
   expect(calls.some((c) => c.method === 'GET' && c.path === '/api/account/contact')).toBe(true);
   expect(calls.some((c) => c.method === 'GET' && c.path === '/api/account/contact/customColumns')).toBe(true);
   const tables = calls.filter((c) => c.path === '/api/account/table/getRows3');
@@ -215,6 +215,15 @@ test('the heading, the default range and Show filter (current month, assigned te
   await expect(card(page, 'Asha Verma').locator('[data-band]')).toHaveAttribute('data-band', 'red');
   await expect(card(page, 'Kiran Das').locator('[data-band]')).toHaveAttribute('data-band', 'none');
   await expect(page.getByLabel('Utilization colours')).toHaveCount(0);
+  // Each card shows the last 7 working days (Mon 26 Oct – Mon 2 Nov); it stays when a status row is opened.
+  const trend = card(page, 'Asha Verma').getByRole('figure', { name: 'Utilization, last 7 working days' });
+  await expect(trend.getByRole('listitem')).toHaveCount(7);
+  await expect(trend.getByRole('listitem').last()).toHaveAccessibleName('Mon 2 Nov: 33%');
+  await card(page, 'Asha Verma').getByRole('button', { name: 'Expand In Progress' }).click();
+  // The whole card scrolls: the trend below the open row is reached by scrolling the card.
+  await trend.scrollIntoViewIfNeeded();
+  await expect(trend).toBeInViewport();
+  await card(page, 'Asha Verma').getByRole('button', { name: 'Collapse In Progress' }).click();
   // No shift / lunch line on the card (it is in the tile's and the test time's tooltip).
   await expect(card(page, 'Sunil Mehta')).not.toContainText('lunch');
   await expect(card(page, 'Sunil Mehta')).toContainText('Test time · 1 test1 h / 6.8 h');
@@ -462,7 +471,8 @@ test('the date range picker opens on screen; a preset, typed dates and times cha
   await page.getByRole('button', { name: 'Yesterday', exact: true }).click();
   await apply.click();
   await expect(page.getByRole('button', { name: /Yesterday\s*01 Nov 2026 - 01 Nov 2026/ })).toBeVisible();
-  await expect.poll(lastWindow).toEqual({ startTime: '2026-10-31T18:30:00.000Z', endTime: '2026-11-01T18:29:59.999Z' });
+  // Loaded from 13 days before the range's end (for the trend) to its end.
+  await expect.poll(lastWindow).toEqual({ startTime: '2026-10-18T18:30:00.000Z', endTime: '2026-11-01T18:29:59.999Z' });
 
   // Typing keeps each character (it used to reformat on every key) and applies on leaving the box or Enter.
   await page.getByRole('button', { name: /Yesterday\s*01 Nov/ }).click();
@@ -483,7 +493,8 @@ test('the date range picker opens on screen; a preset, typed dates and times cha
   await expect(endTime).toHaveValue('23:59');
   await apply.click();
   await expect(page.getByRole('button', { name: /Custom\s*28 Oct 2026 - 01 Nov 2026/ })).toBeVisible();
-  await expect.poll(lastWindow).toEqual({ startTime: '2026-10-28T04:00:00.000Z', endTime: '2026-11-01T18:29:59.999Z' });
+  // 28 Oct 09:30 is inside the trend's 14 days, so the load starts at the trend's start.
+  await expect.poll(lastWindow).toEqual({ startTime: '2026-10-18T18:30:00.000Z', endTime: '2026-11-01T18:29:59.999Z' });
 });
 
 test('an expired session says so; a new token in the address signs in again; there is no Sign out', async ({ page }) => {

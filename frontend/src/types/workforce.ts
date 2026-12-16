@@ -117,6 +117,8 @@ export interface PersonSummary {
   activityCounts: Partial<Record<ActivityKind, number>>;
   /** Approvals waiting on this person now (not limited to the range), oldest first. */
   waiting: PendingApproval[];
+  /** Utilization on each of the last 7 working days up to the range's end (oldest first). */
+  trend: { day: number; percent: number }[];
 }
 
 export type UnmatchedReason = 'no match' | 'ambiguous' | 'blank' | 'alias target unknown';

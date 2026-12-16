@@ -5,12 +5,21 @@ import { runtimeConfig } from '@/lib/runtimeConfig';
 import { shownStatuses } from '@/lib/status';
 import { toTests } from '@/lib/tests';
 import { toUtilizationRule } from '@/lib/dashboardSettings';
+import { TREND_LOOKBACK_DAYS } from '@/lib/utilization';
 import { buildWorkforce } from '@/lib/workforce';
 import type { Range, Test, WorkforceView } from '@/types/workforce';
 import { fetchContacts } from './iosense/contacts';
 import { fetchTableRows } from './iosense/tables';
 import { fetchTestLogs } from './iosense/testLogs';
 import { loadSettings, type SettingsRecord } from './iosense/userConfig';
+
+/** Midnight, TREND_LOOKBACK_DAYS − 1 days before the day `end` falls on (local time). */
+function trendStart(end: number): number {
+  const d = new Date(end);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - (TREND_LOOKBACK_DAYS - 1));
+  return d.getTime();
+}
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -63,7 +72,8 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
     fetchContacts(opts.signal),
     rtms,
     settings,
-    ...cfg.devices.map((d) => fetchTestLogs(d.devID, range.start, range.end, opts.signal)),
+    // From up to 14 days before the range's end, for the 7-working-day trend; the cards still use the range only.
+    ...cfg.devices.map((d) => fetchTestLogs(d.devID, Math.min(range.start, trendStart(range.end)), range.end, opts.signal)),
   ]);
   const rtmsLoad = rtmsResult.status === 'fulfilled' ? (rtmsResult.value as RtmsLoad) : { rows: {}, failed: [] };
 

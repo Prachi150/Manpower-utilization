@@ -105,15 +105,6 @@ export default function ManpowerDashboard() {
           <h1 className="text-base font-semibold text-slate-900">Manpower Utilization</h1>
           {view && data.status !== 'signin' && (
             <div className="flex items-center gap-2 text-xs text-slate-500">
-              {/* Green: the settings in IOsense user config were reached; red: not (dashboard-config.json applies). */}
-              <span
-                role="img"
-                aria-label={`User config ${view.userConfig.state === 'failed' ? 'not connected' : 'connected'}`}
-                title={view.userConfig.message}
-                className="inline-flex h-6 w-6 items-center justify-center"
-              >
-                <span className={`h-2.5 w-2.5 rounded-full ${view.userConfig.state === 'failed' ? 'bg-red-500' : 'bg-emerald-500'} ring-2 ring-white shadow`} />
-              </span>
               {/* The Settings page (shift, breaks, standard times, people shown). Same tab, so the IOsense session carries over. */}
               <Link
                 href="/settings"

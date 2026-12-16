@@ -4,7 +4,7 @@ import { buildPeople } from './people';
 import { classifyTest, shownStatuses } from './status';
 import { toTest } from './tests';
 import { parseConfig } from './runtimeConfig';
-import { LOGIC_SHEET_RULE, minutesInRange, rowMinutes, standardTimeFor, utilization, utilizationBand, workingDaysIn } from './utilization';
+import { LOGIC_SHEET_RULE, lastWorkingDays, minutesInRange, rowMinutes, standardTimeFor, utilization, utilizationBand, workingDaysIn } from './utilization';
 import { shiftHours } from './format';
 import { buildWorkforce, byUtilization, hasApprovals, hasTests, totals } from './workforce';
 import type { Activity, PendingApproval, Test } from '@/types/workforce';
@@ -135,6 +135,12 @@ describe('utilization (Manpower Utilization Calculation.xlsx: Logic and Time Cal
     expect(u).toMatchObject({ testsCounted: 3, testsMatched: 2 });
     expect(u.assignedHours * 60).toBe(112 + 97 + 99);
   });
+  it('lists the last 7 working days up to a day (Mon–Sat), oldest first', () => {
+    const days = lastWorkingDays(at(12), LOGIC_SHEET_RULE.workingDays);
+    // Mon 2 Nov back to Mon 26 Oct, skipping Sunday 1 Nov.
+    expect(days.map((d) => new Date(d.start).toDateString())).toEqual(['Mon Oct 26 2026', 'Tue Oct 27 2026', 'Wed Oct 28 2026', 'Thu Oct 29 2026', 'Fri Oct 30 2026', 'Sat Oct 31 2026', 'Mon Nov 02 2026']);
+    expect(days.at(-1)).toEqual({ start: day.start, end: day.start + 24 * H - 1 });
+  });
   it("colours by LG's bands: more than 80% green, 60–80% yellow, less than 60% red (on the percentage shown)", () => {
     expect([100, 81, 80.6, 80.4, 80, 60, 59.6, 59.4, 0].map((p) => utilizationBand(p))).toEqual(['green', 'green', 'green', 'yellow', 'yellow', 'yellow', 'yellow', 'red', 'red']);
   });
@@ -193,6 +199,12 @@ describe('buildWorkforce', () => {
     expect(asha.assignedHours * 60).toBeCloseTo(3 * 99, 6);
     expect(asha.utilization).toBeCloseTo((297 / 405) * 100, 6);
     expect(view.utilizationRule).toEqual(LOGIC_SHEET_RULE);
+    // The trend: 7 working days; today matches the card. The 'old' test (Sat 31 Oct 18:00 → Sun 1 Nov 04:00, outside the
+    // range, so not on the card) counts on Saturday: prep 7 + setup 10 + 30 min monitoring (Zero Hour Test) of 405.
+    expect(asha.trend).toHaveLength(7);
+    expect(asha.trend.at(-1)).toEqual({ day: day.start, percent: asha.utilization });
+    expect(asha.trend.at(-2)!.percent).toBeCloseTo((47 / 405) * 100, 6);
+    expect(asha.tests.map((t) => t.id)).not.toContain('old');
   });
 
   it('lists unmatched values with their test counts and never assigns them', () => {

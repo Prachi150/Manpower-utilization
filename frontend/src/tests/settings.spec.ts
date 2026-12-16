@@ -195,16 +195,13 @@ test('without a token the Settings page asks for one', async ({ page }) => {
   await expect(page.getByRole('status', { name: 'Not signed in' })).toBeVisible();
 });
 
-test('the dashboard reads its settings from UserConfig (organisation http://10.102.120.46), applies them, and shows a green dot', async ({ page }) => {
+test('the dashboard reads its settings from UserConfig (organisation http://10.102.120.46) and applies them', async ({ page }) => {
   await replayIOsense(page);
   const uc = await replayUserConfig(page, {
     id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
     config: { version: 1, utilization: { bands: { green: 20, yellow: 10 } }, people: { mode: 'selected', contactIds: ['c-asha', 'c-meera'] } },
   });
   await page.goto(`/?token=${GOOD_SSO}`);
-  const dot = page.getByRole('img', { name: 'User config connected' });
-  await expect(dot).toBeVisible();
-  await expect(dot).toHaveAttribute('title', 'Connected to IOsense user config: saved settings applied.');
   // Only the picked people; Asha's 33% is green with the saved limits (green above 20%).
   await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma']);
   await expect(page.getByRole('button', { name: "Open Asha Verma's work list" }).locator('[data-band]')).toHaveAttribute('data-band', 'green');
@@ -212,11 +209,10 @@ test('the dashboard reads its settings from UserConfig (organisation http://10.1
   expect(uc.calls.map((c) => [c.method, c.path, c.organisation])).toEqual([['GET', '/api/account/processFlow/byType/manpowerDashboardSettings', 'http://10.102.120.46']]);
 });
 
-test('with nothing saved the dot is green and dashboard-config.json applies; if UserConfig cannot be reached it is red', async ({ page }) => {
+test('with nothing saved, or UserConfig unreachable, dashboard-config.json applies; there is no status dot', async ({ page }) => {
   await replayIOsense(page);
   await replayUserConfig(page);
   await openSignedIn(page);
-  await expect(page.getByRole('img', { name: 'User config connected' })).toHaveAttribute('title', /no settings saved yet/);
   await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
 
   const page2 = await page.context().newPage();
@@ -224,10 +220,8 @@ test('with nothing saved the dot is green and dashboard-config.json applies; if 
   await useTestConfig(page2);
   await replayIOsense(page2); // answers UserConfig with HTTP 404
   await openSignedIn(page2);
-  const red = page2.getByRole('img', { name: 'User config not connected' });
-  await expect(red).toBeVisible();
-  await expect(red).toHaveAttribute('title', /^Not connected to IOsense user config: .* Using dashboard-config.json.$/);
   await expect(page2.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
+  await expect(page2.getByRole('img', { name: /User config/ })).toHaveCount(0);
 });
 
 test("the dashboard's Settings link opens the page, still signed in; its back link returns to the dashboard", async ({ page }) => {

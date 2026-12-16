@@ -2,6 +2,7 @@ import type { PersonSummary, StatusDef } from '@/types/workforce';
 import { avatarColor, fmtHours, utilizationWorking } from '@/lib/format';
 import { utilizationBand, type BandLimits, type UtilizationRule } from '@/lib/utilization';
 import TaskBreakdown from './TaskBreakdown';
+import UtilizationTrend from './UtilizationTrend';
 import UtilizationTile, { BAND_STYLE } from './UtilizationTile';
 
 interface Props {
@@ -24,8 +25,10 @@ export default function InspectorCard({ summary, statuses, rule, bands, onSelect
       onClick={open}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), open())}
       aria-label={`Open ${person.name}'s work list`}
-      className="flex h-[26rem] flex-col bg-white rounded-xl shadow-sm border border-slate-100 p-3.5 cursor-pointer hover:border-indigo-300 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-indigo-400"
+      className="flex h-[28rem] flex-col bg-white rounded-xl shadow-sm border border-slate-100 p-3.5 cursor-pointer hover:border-indigo-300 hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-indigo-400"
     >
+      {/* The whole card scrolls (an open row can make it taller than the card); "View all" stays pinned below. */}
+      <div className="thin-scroll -mr-1.5 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pr-1.5">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-sm text-white font-bold ${avatarColor(person.id)}`}>
@@ -42,8 +45,6 @@ export default function InspectorCard({ summary, statuses, rule, bands, onSelect
         <UtilizationTile percent={summary.utilization} title={utilizationWorking(summary, rule)} bands={bands} />
       </div>
 
-      {/* The body takes the room left and never pushes into the footer, whatever the fonts. */}
-      <div className="min-h-0 flex-1 overflow-hidden">
       {summary.tests.length > 0 ? (
         <>
           <div className="mt-2.5">
@@ -64,7 +65,8 @@ export default function InspectorCard({ summary, statuses, rule, bands, onSelect
       ) : (
         <p className="mt-2.5 text-sm text-slate-500">No tests in this range</p>
       )}
-
+      {/* At the bottom of the card; below an open row, reached by scrolling the card. */}
+      <UtilizationTrend trend={summary.trend} />
       </div>
       {/* Pinned to the card's bottom right: every card has the same height. */}
       <p className="shrink-0 pt-2 text-right text-sm font-medium text-indigo-600">

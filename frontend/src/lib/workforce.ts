@@ -14,7 +14,7 @@ import type {
 } from '@/types/workforce';
 import { makeMatcher, NOT_SET, type ContactStats } from './people';
 import { norm } from './text';
-import { BAND_LIMITS, LOGIC_SHEET_RULE, standardTimeFor, utilization, type BandLimits, type UtilizationRule } from './utilization';
+import { BAND_LIMITS, LOGIC_SHEET_RULE, lastWorkingDays, standardTimeFor, utilization, type BandLimits, type UtilizationRule } from './utilization';
 
 export interface WorkforceInput {
   tests: readonly Test[];
@@ -54,7 +54,7 @@ const inRange = (a: Activity, r: Range) => a.at >= r.start && a.at <= r.end;
 /** Departments in the filter and on screen: A–Z, "Not set" last. */
 export const byDepartment = (a: string, b: string) => (a === NOT_SET ? 1 : b === NOT_SET ? -1 : a.localeCompare(b));
 
-function summarise(person: Person, tests: Test[], activities: Activity[], waiting: PendingApproval[], range: Range, rule: UtilizationRule): PersonSummary {
+function summarise(person: Person, tests: Test[], activities: Activity[], waiting: PendingApproval[], range: Range, rule: UtilizationRule, trend: PersonSummary['trend']): PersonSummary {
   const sorted = tests.map((t) => ({ ...t, standard: standardTimeFor(t, rule) })).sort((a, b) => b.start - a.start || a.testName.localeCompare(b.testName));
   const counts: Partial<Record<StatusKey, number>> = {};
   for (const t of sorted) counts[t.status] = (counts[t.status] ?? 0) + 1;
@@ -75,6 +75,7 @@ function summarise(person: Person, tests: Test[], activities: Activity[], waitin
     activities: [...activities].sort((a, b) => b.at - a.at || a.title.localeCompare(b.title)),
     activityCounts,
     waiting: [...waiting].sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || a.title.localeCompare(b.title)),
+    trend,
   };
 }
 
@@ -126,12 +127,18 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
     }
   };
 
+  // Tests overlapping the range go on the cards; the rest (loaded for the trend) only feed the trend.
+  const trendTests = new Map<string, Test[]>();
   for (const t of input.tests) {
-    if (!overlaps(t, input.range)) continue;
+    const inRange = overlaps(t, input.range);
     const m = match(t.inspector);
-    if ('person' in m) tests.set(m.person.id, [...(tests.get(m.person.id) ?? []), t]);
-    else miss(t.inspector, m.reason, 'test logs');
+    if ('person' in m) {
+      trendTests.set(m.person.id, [...(trendTests.get(m.person.id) ?? []), t]);
+      if (inRange) tests.set(m.person.id, [...(tests.get(m.person.id) ?? []), t]);
+    } else if (inRange) miss(t.inspector, m.reason, 'test logs');
   }
+  const rule = input.utilization ?? LOGIC_SHEET_RULE;
+  const trendDays = lastWorkingDays(input.range.end, rule.workingDays);
   credit((input.activities ?? []).filter((a) => inRange(a, input.range)), acts);
   credit(input.pending ?? [], waits);
 
@@ -144,7 +151,9 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
   );
   // Department groups; inside each, people with work first, busiest first.
   const people = shown
-    .map((p) => summarise(p, tests.get(p.id) ?? [], acts.get(p.id) ?? [], waits.get(p.id) ?? [], input.range, input.utilization ?? LOGIC_SHEET_RULE))
+    .map((p) =>
+      summarise(p, tests.get(p.id) ?? [], acts.get(p.id) ?? [], waits.get(p.id) ?? [], input.range, rule, trendDays.map((day) => ({ day: day.start, percent: utilization(trendTests.get(p.id) ?? [], day, rule).percent }))),
+    )
     .sort(
       (a, b) =>
         byDepartment(a.person.department, b.person.department) ||

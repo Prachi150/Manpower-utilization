@@ -237,3 +237,21 @@ export function utilization(
     percent: productive ? (testMinutes / productive) * 100 : 0,
   };
 }
+
+/** Calendar days loaded before a range's end for the trend: covers 7 working days for any week of 4+ working days. */
+export const TREND_LOOKBACK_DAYS = 14;
+
+/** The last `n` working days up to the day `end` falls on (oldest first), each from 00:00 to 23:59:59.999 local time. */
+export function lastWorkingDays(end: number, workingDays: readonly number[], n = 7): Range[] {
+  const wanted = new Set(workingDays);
+  const out: Range[] = [];
+  const d = new Date(end);
+  d.setHours(0, 0, 0, 0);
+  for (let i = 0; i < TREND_LOOKBACK_DAYS && out.length < n; i++, d.setDate(d.getDate() - 1)) {
+    if (!wanted.has(d.getDay())) continue;
+    const next = new Date(d);
+    next.setDate(next.getDate() + 1);
+    out.unshift({ start: d.getTime(), end: next.getTime() - 1 });
+  }
+  return out;
+}
