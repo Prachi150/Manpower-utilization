@@ -11,7 +11,7 @@ interface Props {
   totalHint?: string;
   active: number;
   avgUtil: number;
-  /** People with tests in the range (the average is over them). */
+  /** People with tests or other tasks in the range (the average is over them). */
   withTests: number;
   filter: CardFilter;
   onFilter: (f: CardFilter) => void;
@@ -19,8 +19,8 @@ interface Props {
 }
 
 /* Definitions (iosense.md §5–7): Total Manpower = everyone shown (the lab's contact list, after filters); Active Manpower = with a test or
-   RTMS work (approval, result upload, plan) in the range;
-   utilization = standard test time ÷ productive time (lib/utilization.ts), averaged over people with tests. Each card filters the people below. */
+   RTMS work (approval, result upload, plan) or other tasks (the manpower form) in the range;
+   utilization = (standard test time + other tasks' hours) ÷ productive time (lib/utilization.ts), averaged over people with tests or other tasks. Each card filters the people below. */
 
 /** A summary card. Its explanation and what a click does show in a tooltip on hover or keyboard focus. */
 function Card({
@@ -100,8 +100,8 @@ export default function KPISection(p: Props) {
       <Card
         label="Active Manpower"
         value={p.active}
-        hint={`${pct}% have tests, approvals or uploads in this range`}
-        action="Click to show only people with tests, approvals or uploads in this range"
+        hint={`${pct}% have tests, other tasks, approvals or uploads in this range`}
+        action="Click to show only people with tests, other tasks, approvals or uploads in this range"
         pressed={p.filter === 'active'}
         onClick={() => pick('active')}
         iconBg="bg-emerald-50"
@@ -115,8 +115,8 @@ export default function KPISection(p: Props) {
         label="Average Utilization"
         value={`${p.avgUtil}%`}
         valueClass={p.withTests ? BAND_STYLE[utilizationBand(p.avgUtil, p.bands)].text : 'text-slate-900'}
-        hint={p.withTests ? `across ${p.withTests} ${p.withTests === 1 ? 'person' : 'people'} with tests` : 'No tests in this range'}
-        action="Click to show only people with tests in this range"
+        hint={p.withTests ? `across ${p.withTests} ${p.withTests === 1 ? 'person' : 'people'} with tests or other tasks` : 'No tests or other tasks in this range'}
+        action="Click to show only people with tests or other tasks in this range"
         pressed={p.filter === 'tests'}
         onClick={() => pick('tests')}
         iconBg="bg-violet-50"

@@ -1,9 +1,13 @@
 'use client';
 import { useState } from 'react';
-import type { StatusDef, Test } from '@/types/workforce';
+import { fmtHours } from '@/lib/format';
+import type { OtherTask, StatusDef, Test } from '@/types/workforce';
 
 /** Tests listed in an open row; the rest are in the person's popup. */
 const PREVIEW = 3;
+
+/** The Other Tasks row (work logged in the manpower form): its key and colour, shared with the popup's section. */
+export const OTHER_TASKS = { key: 'other', label: 'Other Tasks', color: 'bg-teal-500' } as const;
 
 /**
  * Count per status, as accordion rows: each row is a bordered button (the whole row toggles), with a
@@ -11,16 +15,25 @@ const PREVIEW = 3;
  * that status, completed ones with their report, beside a strip in the status colour.
  * Clicks inside the rows stay off the card; the rest of the card opens the person's popup.
  */
-export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef[]; tests: Test[] }) {
+export default function TaskBreakdown({ statuses, tests, otherTasks = [] }: { statuses: StatusDef[]; tests: Test[]; otherTasks?: OtherTask[] }) {
   // One row open at a time: opening a row closes the other, so every card keeps the same height.
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // A row per status, then Other Tasks (hours logged in the manpower form), always shown so cards line up.
+  const rows: { key: string; label: string; color: string; items: { id: string; title: string; aside: string; reportUrl?: string }[]; total?: string }[] = [
+    ...statuses.map((s) => ({ ...s, items: tests.filter((t) => t.status === s.key).map((t) => ({ id: t.id, title: t.testName, aside: t.deviceName, reportUrl: t.reportUrl })) })),
+    {
+      ...OTHER_TASKS,
+      items: otherTasks.map((t) => ({ id: t.id, title: t.title, aside: fmtHours(t.hours) })),
+      total: otherTasks.length ? fmtHours(otherTasks.reduce((sum, t) => sum + t.hours, 0)) : undefined,
+    },
+  ];
 
   return (
     <div className="mt-2.5">
       <p className="text-sm font-medium text-slate-700 mb-1">Test Status Breakdown</p>
       <div className="space-y-1.5">
-        {statuses.map((s) => {
-          const list = tests.filter((t) => t.status === s.key);
+        {rows.map((s) => {
+          const list = s.items;
           const isOpen = openKey === s.key && list.length > 0;
           return (
             <div
@@ -51,7 +64,8 @@ export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef
                 </span>
                 <span className={`w-2.5 h-2.5 shrink-0 rounded-sm ${s.color}`} />
                 <span className={list.length ? '' : 'text-slate-400'}>{s.label}</span>
-                <span className={`ml-auto font-semibold tabular-nums ${list.length ? 'text-slate-900' : 'text-slate-400'}`}>{list.length}</span>
+                {s.total && <span className="ml-auto text-xs tabular-nums text-slate-500">{s.total}</span>}
+                <span className={`${s.total ? '' : 'ml-auto'} font-semibold tabular-nums ${list.length ? 'text-slate-900' : 'text-slate-400'}`}>{list.length}</span>
               </button>
               {isOpen && (
                 <div className="relative mx-2 mb-2 mt-0.5 pl-3">
@@ -59,8 +73,8 @@ export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef
                   <ul className="space-y-1">
                     {list.slice(0, PREVIEW).map((t) => (
                       <li key={t.id} className="flex items-center gap-2 text-sm text-slate-700">
-                        <span className="truncate">{t.testName}</span>
-                        <span className="ml-auto shrink-0 text-xs text-slate-500">{t.deviceName}</span>
+                        <span className="truncate">{t.title}</span>
+                        <span className="ml-auto shrink-0 text-xs text-slate-500">{t.aside}</span>
                         {/* A completed test links its plan's latest result report; the click stays off the card */}
                         {t.reportUrl && (
                           <a
@@ -70,7 +84,7 @@ export default function TaskBreakdown({ statuses, tests }: { statuses: StatusDef
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => e.stopPropagation()}
                             className="shrink-0 text-xs font-medium text-indigo-600 hover:underline"
-                            aria-label={`Open the result report for ${t.testName}`}
+                            aria-label={`Open the result report for ${t.title}`}
                           >
                             Report ↗
                           </a>

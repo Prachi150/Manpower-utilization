@@ -56,14 +56,22 @@ export function shiftHours(s: Pick<PersonSummary, 'workingDays'>, rule: Utilizat
   };
 }
 
-/** How a person's utilization was worked out, for a tooltip: "4 tests started in this range = 5.7 h standard time (3 timed from …), of 47.3 h productive (…)". */
-export function utilizationWorking(s: Pick<PersonSummary, 'testsCounted' | 'testsMatched' | 'assignedHours' | 'totalHours'>, rule: UtilizationRule): string {
+/**
+ * How a person's utilization was worked out, for a tooltip: "4 tests with work in this range = 5.7 h standard time (…)
+ * + 2 other tasks logged in the manpower form = 3.5 h, of 47.3 h productive (…)". The other tasks' part only when there are any.
+ */
+export function utilizationWorking(
+  s: Pick<PersonSummary, 'testsCounted' | 'testsMatched' | 'testHours' | 'otherTasks' | 'otherHours' | 'totalHours'>,
+  rule: UtilizationRule,
+): string {
   const perDay = productiveMinutesPerDay(rule);
   const days = perDay ? Math.round((s.totalHours * 60) / perDay) : 0;
+  const n = s.otherTasks.length;
   return (
-    `${s.testsCounted} test${s.testsCounted === 1 ? '' : 's'} with work in this range = ${fmtHours(s.assignedHours)} standard time ` +
+    `${s.testsCounted} test${s.testsCounted === 1 ? '' : 's'} with work in this range = ${fmtHours(s.testHours)} standard time ` +
     `(prep and setup on the start day, monitoring each working day it runs, unloading to upload on the end day; ` +
-    `${s.testsMatched} matched to the Time Calculation sheet, ${s.testsCounted - s.testsMatched} not listed there and timed as ${rule.defaultTest}), ` +
-    `of ${fmtHours(s.totalHours)} productive (${days} working day${days === 1 ? '' : 's'} × ${perDay} min: ${rule.shiftMinutes} min shift − ${rule.breakMinutes} min lunch, tea and meeting)`
+    `${s.testsMatched} matched to the Time Calculation sheet, ${s.testsCounted - s.testsMatched} not listed there and timed as ${rule.defaultTest})` +
+    (n ? ` + ${n} other task${n === 1 ? '' : 's'} logged in the manpower form = ${fmtHours(s.otherHours)}` : '') +
+    `, of ${fmtHours(s.totalHours)} productive (${days} working day${days === 1 ? '' : 's'} × ${perDay} min: ${rule.shiftMinutes} min shift − ${rule.breakMinutes} min lunch, tea and meeting)`
   );
 }

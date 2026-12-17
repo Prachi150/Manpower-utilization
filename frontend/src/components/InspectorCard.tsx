@@ -45,12 +45,14 @@ export default function InspectorCard({ summary, statuses, rule, bands, onSelect
         <UtilizationTile percent={summary.utilization} title={utilizationWorking(summary, rule)} bands={bands} />
       </div>
 
-      {summary.tests.length > 0 ? (
+      {summary.tests.length > 0 || summary.otherTasks.length > 0 ? (
         <>
           <div className="mt-2.5">
             <div className="flex justify-between gap-2 text-sm text-slate-600 mb-1" title={utilizationWorking(summary, rule)}>
               <span className="truncate">
-                Test time · {summary.testsCounted} test{summary.testsCounted === 1 ? '' : 's'}
+                {summary.otherTasks.length ? 'Work time' : 'Test time'}
+                {summary.tests.length > 0 && ` · ${summary.testsCounted} test${summary.testsCounted === 1 ? '' : 's'}`}
+                {summary.otherTasks.length > 0 && ` · ${summary.otherTasks.length} task${summary.otherTasks.length === 1 ? '' : 's'}`}
               </span>
               <span className="shrink-0 tabular-nums font-medium text-slate-900">
                 {fmtHours(summary.assignedHours)} / {fmtHours(summary.totalHours)}
@@ -60,7 +62,7 @@ export default function InspectorCard({ summary, statuses, rule, bands, onSelect
               <div className={`h-full rounded-full ${BAND_STYLE[utilizationBand(summary.utilization, bands)].bar}`} style={{ width: `${pct}%` }} />
             </div>
           </div>
-          <TaskBreakdown statuses={statuses} tests={summary.tests} />
+          <TaskBreakdown statuses={statuses} tests={summary.tests} otherTasks={summary.otherTasks} />
         </>
       ) : (
         <p className="mt-2.5 text-sm text-slate-500">No tests in this range</p>

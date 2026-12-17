@@ -1,4 +1,5 @@
 import type { Device } from '@/types/workforce';
+import { DEFAULT_OTHER_WORK, type OtherWorkConfig } from './otherWork';
 import type { PeopleConfig } from './people';
 import { LOGIC_SHEET_RULE, STEP_KEYS, type StandardTime, type TestSteps, type UtilizationRule } from './utilization';
 
@@ -20,6 +21,8 @@ export interface RuntimeConfig {
   people: PeopleConfig & { excludeEmailDomains: string[]; inspectorDepartments: string[]; showEveryone: boolean };
   /** Credit RTMS work (approvals, result uploads, plans) and show approvals waiting on people. */
   rtms: { enabled: boolean };
+  /** The manpower form's table: work done outside the assigned tests, credited as hours (lib/otherWork.ts). */
+  otherWork: OtherWorkConfig;
   /** Statuses to show (keys from lib/status.ts). */
   statuses: string[];
   /** Logic sheet of "Manpower Utilization Calculation.xlsx": standard minutes per test, shift, breaks, working days. */
@@ -61,6 +64,7 @@ export const DEFAULT_CONFIG: RuntimeConfig = {
     showEveryone: true,
   },
   rtms: { enabled: true },
+  otherWork: DEFAULT_OTHER_WORK,
   statuses: ['scheduled', 'inProgress', 'completed'],
   utilization: LOGIC_SHEET_RULE,
   taskBoard: { pageSize: 10 },
@@ -110,6 +114,19 @@ function parseRule(v: unknown): UtilizationRule {
   };
 }
 
+/** The "otherWork" block: a missing key keeps the default, so an older config file still reads the form. */
+function parseOtherWork(v: unknown): OtherWorkConfig {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const d = DEFAULT_OTHER_WORK;
+  return {
+    enabled: flag(o.enabled, d.enabled),
+    devID: text(o.devID, d.devID),
+    labels: o.labels === undefined ? { ...d.labels } : record(o.labels),
+    people: record(o.people),
+    ignoreRowIds: o.ignoreRowIds === undefined ? [...d.ignoreRowIds] : list(o.ignoreRowIds, []).map((x) => x.trim()).filter(Boolean),
+  };
+}
+
 /** Validates a parsed dashboard-config.json; anything missing or malformed falls back to the default. */
 export function parseConfig(json: unknown): RuntimeConfig {
   const j = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
@@ -137,6 +154,7 @@ export function parseConfig(json: unknown): RuntimeConfig {
       showEveryone: flag(p.showEveryone, d.people.showEveryone),
     },
     rtms: { enabled: flag((j.rtms as { enabled?: unknown } | undefined)?.enabled, d.rtms.enabled) },
+    otherWork: parseOtherWork(j.otherWork),
     statuses: list(j.statuses, d.statuses),
     utilization: parseRule(j.utilization),
     taskBoard: { pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : d.taskBoard.pageSize },

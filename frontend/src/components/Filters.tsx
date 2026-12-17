@@ -174,25 +174,27 @@ export function DepartmentFilter({ departments, selected, onChange }: Department
 }
 
 /** The "Show" filter's options, in display order. */
-export const WORK_OPTIONS: { key: WorkKind; label: string; hint: string }[] = [
-  { key: 'tests', label: 'Assigned tests', hint: 'Inspecting a test in this date range' },
-  { key: 'approvals', label: 'Approvals', hint: 'Approvals waiting on them, or given in this date range' },
+export const WORK_OPTIONS: { key: WorkKind; label: string; short: string; hint: string }[] = [
+  { key: 'tests', label: 'Assigned tests', short: 'Tests', hint: 'Inspecting a test in this date range' },
+  { key: 'other', label: 'Other tasks', short: 'other tasks', hint: 'Work logged in the manpower form in this date range' },
+  { key: 'approvals', label: 'Approvals', short: 'approvals', hint: 'Approvals waiting on them, or given in this date range' },
 ];
 
-/** "Approvals", "Assigned tests", "Tests & approvals", or "All manpower" when nothing is ticked. */
-export const workLabel = (selected: readonly WorkKind[]) =>
-  selected.length === 0
-    ? 'All manpower'
-    : selected.length === WORK_OPTIONS.length
-      ? 'Tests & approvals'
-      : (WORK_OPTIONS.find((o) => o.key === selected[0])?.label ?? 'All manpower');
+/** "Assigned tests", "Tests & other tasks", "Tests, other tasks & approvals", or "All manpower" when nothing is ticked. */
+export function workLabel(selected: readonly WorkKind[]): string {
+  const picked = WORK_OPTIONS.filter((o) => selected.includes(o.key));
+  if (picked.length === 0) return 'All manpower';
+  if (picked.length === 1) return picked[0].label;
+  const parts = picked.map((o, i) => (i === 0 ? o.short[0].toUpperCase() + o.short.slice(1) : o.short));
+  return `${parts.slice(0, -1).join(', ')} & ${parts[parts.length - 1]}`;
+}
 
 interface WorkProps {
   selected: WorkKind[];
   onChange: (w: WorkKind[]) => void;
 }
 
-/** Which people to show by the work they have: assigned tests, approvals, or both. Nothing ticked shows everyone. */
+/** Which people to show by the work they have: assigned tests, other tasks, approvals, or any mix. Nothing ticked shows everyone. */
 export function WorkFilter({ selected, onChange }: WorkProps) {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClick(open, () => setOpen(false));

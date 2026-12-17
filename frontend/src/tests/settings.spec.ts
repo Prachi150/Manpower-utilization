@@ -213,14 +213,14 @@ test('with nothing saved, or UserConfig unreachable, dashboard-config.json appli
   await replayIOsense(page);
   await replayUserConfig(page);
   await openSignedIn(page);
-  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
 
   const page2 = await page.context().newPage();
   await atFixedNow(page2);
   await useTestConfig(page2);
   await replayIOsense(page2); // answers UserConfig with HTTP 404
   await openSignedIn(page2);
-  await expect(page2.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
+  await expect(page2.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
   await expect(page2.getByRole('img', { name: /User config/ })).toHaveCount(0);
 });
 

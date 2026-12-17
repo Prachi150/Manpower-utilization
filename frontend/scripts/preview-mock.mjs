@@ -185,6 +185,31 @@ for (let i = 1; i <= 45; i++) {
   }
 }
 
+// The manpower form's table (iosense.md §2.6): other work as hours. People as the form's dropdown stores them (camel case
+// of the name, as LG's form does), several entries a row, several rows a day, and the test row, which the dashboard ignores.
+const FORM_PEOPLE = ['ashaVerma', 'kiranDas', 'vikramSingh', 'deepaShah', 'priyaNair', 'arjun', 'rahulVerma'];
+const FORM_TASKS = ['Meetings', 'Calibration', 'Audit preparation', '5S', 'Training', 'Equipment maintenance', 'Sample collection', 'Customer visit'];
+TABLES.Manpower_workload = [
+  tableRow('Manpower_workload', '6b239b404657c24198a9633c', today + 13 * H, {
+    D0: today + 13 * H, D4: 'THIS IS A TEST ENTRY',
+    D1: '["yadwinderSingh","neerajPathak","vijaySingh","jaspreetSingh","omPrakash","gajender","hemraj"]',
+    D2: '["Meetings","TEST","TEST","TEST","TEST","TEST","TEST"]', D3: '["2","3","4","5","6","7","8"]',
+  }),
+];
+for (let d = 60; d >= 0; d--) {
+  const day = today - d * DAY;
+  if (new Date(day + IST).getUTCDay() === 0) continue; // Sunday
+  for (let r = 0; r < 1 + Math.floor(rand() * 2); r++) {
+    const n = 1 + Math.floor(rand() * 4);
+    const who = Array.from({ length: n }, () => pick(FORM_PEOPLE));
+    const what = who.map(() => pick(FORM_TASKS));
+    const hours = who.map(() => pick(['0.5', '1', '1.5', '2', '3', '4']));
+    const at = day + (9 + r * 4 + Math.floor(rand() * 3)) * H;
+    if (at > Date.now()) continue;
+    TABLES.Manpower_workload.push(tableRow('Manpower_workload', `mw-${d}-${r}`, at, { D0: at, D1: JSON.stringify(who), D2: JSON.stringify(what), D3: JSON.stringify(hours), D4: pick(['', '', 'Daily log', 'Lab closed early']) }));
+  }
+}
+
 // Every 3rd test runs under a plan that has a result report, so completed tests show "Open report".
 const reported = [...new Set(TABLES.Result_Plan.map((r) => r.data.D1))];
 LOGS.forEach((log, k) => {

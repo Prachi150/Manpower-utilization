@@ -28,6 +28,21 @@
     "showEveryone": true
   },
   "rtms": { "enabled": true },
+  "otherWork": {
+    "enabled": true,
+    "devID": "Manpower_workload",
+    "labels": {
+      "yadwinderSingh": "Yadwinder Singh",
+      "neerajPathak": "Neeraj Pathak",
+      "vijaySingh": "Vijay Singh",
+      "jaspreetSingh": "Jaspreet Singh",
+      "omPrakash": "Om Prakash",
+      "gajender": "Gajender",
+      "hemraj": "Hemraj"
+    },
+    "people": {},
+    "ignoreRowIds": ["6b239b404657c24198a9633c"]
+  },
   "statuses": ["scheduled", "inProgress", "completed"],
   "utilization": {
     "baseSamples": 5,

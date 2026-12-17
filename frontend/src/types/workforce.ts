@@ -93,10 +93,30 @@ export interface PendingApproval {
   link?: string;
 }
 
+/** Work outside the assigned tests, logged in LG's manpower form (IOsense table Manpower_workload; iosense.md §2.6). */
+export interface OtherTask {
+  /** Unique: `<row id>:<index in the row>`. */
+  id: string;
+  /** The form row it came from. */
+  rowId: string;
+  /** When the work was done (the form's date and time, D0; epoch ms). */
+  at: number;
+  /** The person as the form's dropdown stores them, e.g. "yadwinderSingh". */
+  who: string;
+  /** What was done (D2). */
+  title: string;
+  /** Time spent, in hours (D3; decimals allowed). */
+  hours: number;
+  /** The row's overall remark (D4), shared by every entry of the row. */
+  remark?: string;
+}
+
 export interface PersonSummary {
   person: Person;
   /** Tests overlapping the range, newest first. */
   tests: Test[];
+  /** Other tasks logged in the manpower form in the range, newest first. */
+  otherTasks: OtherTask[];
   counts: Partial<Record<StatusKey, number>>;
   /** Tests in progress now. */
   activeTests: number;
@@ -104,8 +124,12 @@ export interface PersonSummary {
   testsCounted: number;
   /** How many of those matched a Time Calculation sheet row by name (the rest took the default row, Zero Hour Test). */
   testsMatched: number;
-  /** Standard test time: the standard minutes of each counted test, summed, in hours. */
+  /** Work time in the range, in hours: standard test time + other tasks' hours. */
   assignedHours: number;
+  /** Standard test time: the standard minutes of each counted test, summed, in hours. */
+  testHours: number;
+  /** Hours logged in the manpower form in the range. */
+  otherHours: number;
   /** Productive hours in the range: working days × (shift − breaks). */
   totalHours: number;
   /** Working days in the range (at least 1): shift hours and lunch/tea/meeting hours are this × the rule's minutes. */
@@ -126,10 +150,10 @@ export type UnmatchedReason = 'no match' | 'ambiguous' | 'blank' | 'alias target
 /** A person value (test-log inspector, or an RTMS email) that could not be tied to exactly one person. */
 export interface UnmatchedName {
   raw: string;
-  /** Items carrying this value: tests, or RTMS rows. */
+  /** Items carrying this value: tests, RTMS rows, or form entries. */
   tests: number;
   reason: UnmatchedReason;
-  source: 'test logs' | 'RTMS';
+  source: 'test logs' | 'RTMS' | 'work form';
 }
 
 export interface WorkforceView {

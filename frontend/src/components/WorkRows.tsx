@@ -1,6 +1,6 @@
 import { ACTIVITY_KINDS } from '@/lib/rtms';
-import { fmtDateTime, fmtDay, fmtSpan } from '@/lib/format';
-import type { Activity, PendingApproval, Test } from '@/types/workforce';
+import { fmtDateTime, fmtDay, fmtHours, fmtSpan } from '@/lib/format';
+import type { Activity, OtherTask, PendingApproval, Test } from '@/types/workforce';
 
 /* Compact rows for the person popup's list: one line of title, one line of details. */
 
@@ -84,6 +84,23 @@ export function TestRow({ test, dot, deviceUrl }: { test: Test; dot: string; dev
           >
             Open report ↗
           </a>
+        </>
+      )}
+    </Row>
+  );
+}
+
+/** Work logged in the manpower form: what, when, how long, and the row's remark. */
+export function OtherTaskRow({ task, dot }: { task: OtherTask; dot: string }) {
+  return (
+    <Row dot={dot} title={task.title} aside={fmtHours(task.hours)}>
+      <span>{fmtDateTime(task.at)}</span>
+      <Sep />
+      <span>Manpower form</span>
+      {task.remark && (
+        <>
+          <Sep />
+          <span className="italic">{task.remark}</span>
         </>
       )}
     </Row>

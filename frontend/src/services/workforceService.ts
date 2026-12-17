@@ -1,4 +1,5 @@
 import { AuthRequiredError, getToken } from '@/auth/session';
+import { toOtherTasks } from '@/lib/otherWork';
 import { buildPeople, contactStats } from '@/lib/people';
 import { latestReportLinks, RTMS_TABLES, toRtmsWork, type RtmsRows, type RtmsTable } from '@/lib/rtms';
 import { runtimeConfig } from '@/lib/runtimeConfig';
@@ -7,7 +8,7 @@ import { toTests } from '@/lib/tests';
 import { toUtilizationRule } from '@/lib/dashboardSettings';
 import { TREND_LOOKBACK_DAYS } from '@/lib/utilization';
 import { buildWorkforce } from '@/lib/workforce';
-import type { Range, Test, WorkforceView } from '@/types/workforce';
+import type { OtherTask, Range, Test, WorkforceView } from '@/types/workforce';
 import { fetchContacts } from './iosense/contacts';
 import { fetchTableRows } from './iosense/tables';
 import { fetchTestLogs } from './iosense/testLogs';
@@ -68,16 +69,20 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
     (record): { record: SettingsRecord | null; error?: string } => ({ record }),
     (e: unknown) => ({ record: null, error: message(e) }),
   );
-  const [contactsResult, rtmsResult, settingsResult, ...deviceResults] = await Promise.allSettled([
+  // The manpower form's table (other work, as hours). getRows3 has no date filter, so it is read whole on every load
+  // (it is small: one row per submission) and the range is applied here; new submissions show on the next load.
+  const otherWork: Promise<Awaited<ReturnType<typeof fetchTableRows>>> = cfg.otherWork.enabled ? fetchTableRows(cfg.otherWork.devID, opts.signal) : Promise.resolve([]);
+  const [contactsResult, rtmsResult, settingsResult, otherWorkResult, ...deviceResults] = await Promise.allSettled([
     fetchContacts(opts.signal),
     rtms,
     settings,
+    otherWork,
     // From up to 14 days before the range's end, for the 7-working-day trend; the cards still use the range only.
     ...cfg.devices.map((d) => fetchTestLogs(d.devID, Math.min(range.start, trendStart(range.end)), range.end, opts.signal)),
   ]);
   const rtmsLoad = rtmsResult.status === 'fulfilled' ? (rtmsResult.value as RtmsLoad) : { rows: {}, failed: [] };
 
-  const failures = [contactsResult, ...deviceResults]
+  const failures = [contactsResult, otherWorkResult, ...deviceResults]
     .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
     .map((r) => r.reason)
     .concat(rtmsLoad.failed.map((f) => f.reason));
@@ -108,6 +113,15 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
   for (const t of tests) if (t.status === 'completed' && t.planId) t.reportUrl = reports.get(t.planId);
   const work = toRtmsWork(rtmsLoad.rows);
   if (work.skipped) notices.push(`${work.skipped} RTMS row${work.skipped === 1 ? ' has' : 's have'} no date and ${work.skipped === 1 ? 'is' : 'are'} not shown.`);
+  let otherTasks: OtherTask[] = [];
+  if (otherWorkResult.status === 'rejected') {
+    notices.push(`The manpower form's table ${cfg.otherWork.devID} could not be loaded, so other tasks are missing: ${message(otherWorkResult.reason)}`);
+  } else {
+    const read = toOtherTasks(otherWorkResult.value as Awaited<typeof otherWork>, cfg.otherWork);
+    otherTasks = read.tasks;
+    if (read.undated) notices.push(`${read.undated} manpower form ${read.undated === 1 ? 'entry has' : 'entries have'} no date and ${read.undated === 1 ? 'is' : 'are'} not shown.`);
+    if (read.malformed) notices.push(`${read.malformed} manpower form ${read.malformed === 1 ? 'entry is' : 'entries are'} incomplete (no task or no hours beside a name) and ${read.malformed === 1 ? 'is' : 'are'} not shown.`);
+  }
 
   const contacts = contactsResult.value as Awaited<ReturnType<typeof fetchContacts>>;
   const people = buildPeople(contacts, cfg.people);
@@ -122,6 +136,8 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
     tests,
     activities: work.activities,
     pending: work.pending,
+    otherTasks,
+    otherWork: { labels: cfg.otherWork.labels, people: cfg.otherWork.people },
     people,
     contactStats: contactStats(contacts, cfg.people, people),
     range,

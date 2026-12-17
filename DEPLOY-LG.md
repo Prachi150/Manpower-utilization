@@ -89,11 +89,12 @@ After sign-in, the page "Manpower Utilization" shows the three summary cards (To
 | Figure | Definition |
 |---|---|
 | **Total Manpower** | Every IOsense contact except Faclon / IOsense staff (`people.excludeEmailDomains`) and `people.excludeContactIds`, with duplicate records of one person merged, after the page's filters. The card says how the count was reached, e.g. "116 people from 128 contacts · −10 excluded domains · −2 duplicates". |
-| **Active Manpower** | People with a test overlapping the range, or RTMS work in the range: an approval given, results uploaded, a plan requested or operated, a result report requested. |
-| **Utilization** | LG's Logic sheet ("Manpower Utilization Calculation.xlsx"): the standard time of each test the person started in the range, added up. A test's time is the sum of its Time Calculation sheet steps for 5 samples (96–112 min; a test the sheet does not list is timed as Zero Hour Test, 99 min); above 5 samples every step except the 30 min of monitoring grows per sample. The total is divided by productive time (working days Mon–Sat × 405 min: an 8 h shift less 75 min for lunch, tea and the morning meeting). Each test counts once, in the range where it starts. It can exceed 100% when the work is more than the productive time. Approvals and uploads are shown as counts and add no time. The values are in `utilization` in `dashboard-config.json`. |
-| **Average Utilization** | The mean over people with tests in the range. |
+| **Active Manpower** | People with a test overlapping the range, other tasks logged in the manpower form in the range, or RTMS work in the range: an approval given, results uploaded, a plan requested or operated, a result report requested. |
+| **Other Tasks** | Work outside the assigned tests, entered in LG's manpower form (IOsense table `Manpower_workload`): meetings, calibration, audits… Each form entry is one task with its hours, on the form's date. Shown as an Other Tasks row on each card and a section in the popup. The hours count in the utilization as entered (no cap). People are tied by the name on the form's dropdown; a value that matches no contact, or two, is listed under Unmatched names (fix it in `otherWork.people`). |
+| **Utilization** | LG's Logic sheet ("Manpower Utilization Calculation.xlsx"): the standard time of each test the person started in the range, added up, plus the hours of their other tasks in the range. A test's time is the sum of its Time Calculation sheet steps for 5 samples (96–112 min; a test the sheet does not list is timed as Zero Hour Test, 99 min); above 5 samples every step except the 30 min of monitoring grows per sample. The total is divided by productive time (working days Mon–Sat × 405 min: an 8 h shift less 75 min for lunch, tea and the morning meeting). Each test counts once, in the range where it starts. It can exceed 100% when the work is more than the productive time. Approvals and uploads are shown as counts and add no time. The values are in `utilization` in `dashboard-config.json`. |
+| **Average Utilization** | The mean over people with tests or other tasks in the range. |
 
-Each summary card is also a filter: click **Active Manpower** or **Average Utilization** to list only those people (people with work in the range, people with tests); click it again or **Total Manpower** to show everyone. The card figures follow the Show, Department and search filters, not the card picked. Approvals waiting on a person, and those they gave, are in their popup (click the card).
+Each summary card is also a filter: click **Active Manpower** or **Average Utilization** to list only those people (people with work in the range, people with tests or other tasks); click it again or **Total Manpower** to show everyone. The card figures follow the Show, Department and search filters, not the card picked. Approvals waiting on a person, and those they gave, are in their popup (click the card).
 | **Statuses** | Scheduled (starts after now), In Progress (running now), Completed (stored as Completed, or its end date has passed), as on LG's chamber pages. |
 
 ## Settings (no rebuild needed)
@@ -114,6 +115,11 @@ The settings are in `site/dashboard-config.json`. To change a setting, edit the 
 | `people.showEveryone` | `true` (default): every lab member has a card, even with nothing in the range. `false`: only people with work, plus `people.inspectorDepartments`. Clicking the **Active Manpower** card does the same for one viewer. |
 | `people.inspectorDepartments` | Only with `showEveryone: false`: departments whose members are shown even with no work in the range, e.g. `["QA Lab", "Engineer"]`. |
 | `rtms.enabled` | `true` (default): read the RTMS tables (Test_Plan, Test_Plan_Approval, Result_Plan, Result_Plan_Approval, Result_Upload) for approvals, uploads, plans and what waits on whom. `false`: tests only. |
+| `otherWork.enabled` | `true` (default): read the manpower form's table and credit its hours as Other Tasks. `false`: leave the form out. |
+| `otherWork.devID` | The form's table (`Manpower_workload`). |
+| `otherWork.labels` | The form's dropdown: `"<value stored>": "<name shown>"`, e.g. `"yadwinderSingh": "Yadwinder Singh"`. The name is matched to the contact list. Add a line when a person is added to the form. |
+| `otherWork.people` | Fixes for form values under **Unmatched names** (source "work form"): `"<value stored>": "<contact ID>"`, e.g. `"vijaySingh": "<contact ID>"` when two contacts are called Vijay Singh. |
+| `otherWork.ignoreRowIds` | Form rows never read, by their `_id`; shipped with the test entry made when the form was built. |
 | `statuses` | Statuses shown on cards and in the person popup: `scheduled`, `inProgress`, `completed`. Not Started, Downtime and Cancelled have no source in IOsense yet; they need a code change before they can be listed here. |
 | `taskBoard.pageSize` | Tests shown per status column before **Show more** (default 10). |
 
@@ -179,6 +185,8 @@ Users see the new version the next time they reload the page.
 | "Your IOsense session has expired" | Generate a new SSO token and open the dashboard with it at the end of the address (`?token=<token>`). |
 | "Chamber … could not be loaded" or "Bench tests could not be loaded" | IOsense didn't answer for that device. The other devices still show. Press **Refresh** to try again. |
 | "RTMS table … could not be loaded" | That table's approvals or uploads are missing; tests and the other tables still show. Press **Refresh** to read the tables again. |
+| "The manpower form's table … could not be loaded" | Other tasks are missing for this load; tests and RTMS work still show. Press **Refresh**. |
+| A form entry is missing from a card | Its name is under **Unmatched names** with source "work form": add it to `otherWork.people` with the contact ID. Entries with no task or no hours beside a name are counted in a notice and not shown; so is the test entry. |
 | The first load is slow | The RTMS tables have no date filter and are read whole once per sign-in (about 5,400 rows). Changing the date range afterwards reuses them; **Refresh** reads them again. Set `rtms.enabled` to `false` to check whether they are the cause. |
 | A person is missing | Their tests may be under **Unmatched names** (add an alias), their contact may be in `people.excludeEmailDomains` or `excludeContactIds` (or outside `includeEmailDomains` if you set it), they may share an email with another record and be merged into it, or they have no tests in the range and their department isn't in `people.inspectorDepartments`. |
 | The old version still shows after an update | Reload with Ctrl+F5. |
@@ -193,7 +201,7 @@ All the dashboard's calls are read-only. The dashboard never writes to IOsense.
 | `GET /api/account/contact` | The contact list: people, emails and departments |
 | `GET /api/account/contact/customColumns` | Finds the Department column |
 | `PUT /api/account/LGEC/testLogs/{page}/{limit}` | Each device's test logs for the selected range |
-| `PUT /api/account/table/getRows3` | The RTMS tables (plans, approvals, result reports, uploads), read whole, 200 rows per call |
+| `PUT /api/account/table/getRows3` | The RTMS tables (plans, approvals, result reports, uploads), read whole, 200 rows per call; and the manpower form's table `Manpower_workload`, read on every load |
 
 The **Settings page** (the **Settings** button at the top right of the dashboard, or `http://<server>:8426/settings?token=<SSO token>`) is separate from the dashboard. It edits shift times, breaks, working days, the standard test times, the utilization colours and the people shown, and saves them to the signed-in user's IOsense **UserConfig**. It is the only part that writes to IOsense, and it writes only that user's own settings record. It also reads the contact list to pick people. The dashboard reads these settings on every load; without saved settings, or if the call fails, it uses `dashboard-config.json`.
 

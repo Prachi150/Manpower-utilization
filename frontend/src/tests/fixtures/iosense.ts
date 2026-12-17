@@ -168,6 +168,20 @@ export const TABLES: Record<string, ReturnType<typeof row>[]> = {
   ],
 };
 
+/** The manpower form's table (iosense.md §2.6): other work as hours, D1/D2/D3 lined up by position. Expected figures for Today are in the spec. */
+TABLES.Manpower_workload = [
+  // The row entered to try the form (its real _id and remark): ignored.
+  row('Manpower_workload', '6b239b404657c24198a9633c', T0 + 13 * H, {
+    D0: T0 + 13 * H, D4: 'THIS IS A TEST ENTRY',
+    D1: '["yadwinderSingh","neerajPathak","vijaySingh","jaspreetSingh","omPrakash","gajender","hemraj"]',
+    D2: '["Meetings","TEST","TEST","TEST","TEST","TEST","TEST"]', D3: '["2","3","4","5","6","7","8"]',
+  }),
+  // Today: Kiran twice (2 h + 1.5 h = 3.5 h → 52% of 405 min), and a value no contact matches.
+  row('Manpower_workload', 'mw-1', T0 + 11 * H, { D0: T0 + 11 * H, D1: '["kiranDas","kiranDas","rahulSharma"]', D2: '["Meetings","Calibration","Audit"]', D3: '["2","1.5","3"]', D4: 'Daily log' }),
+  // Yesterday (a Sunday): outside Today; on Kiran's trend only.
+  row('Manpower_workload', 'mw-0', T0 - 10 * H, { D0: T0 - 10 * H, D1: '["kiranDas"]', D2: '["Stock check"]', D3: '["4"]', D4: '' }),
+];
+
 /** One page of PUT table/getRows3 (the whole table; there is no date filter). */
 export function tableRowsPage(body: { devID: string; page: number; limit: number }) {
   const rows = TABLES[body.devID] ?? [];

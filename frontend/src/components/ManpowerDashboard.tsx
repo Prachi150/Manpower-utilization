@@ -10,7 +10,7 @@ import PersonDialog from './PersonDialog';
 import SignInNotice from './SignInNotice';
 import { useWorkforce } from '@/hooks/useWorkforce';
 import { runtimeConfig } from '@/lib/runtimeConfig';
-import { WORK_FILTERS, byDepartment, byUtilization, hasWork, totals, type WorkKind } from '@/lib/workforce';
+import { WORK_FILTERS, byDepartment, byUtilization, hasWork, hasWorkTime, totals, type WorkKind } from '@/lib/workforce';
 import type { ContactStats } from '@/lib/people';
 import type { PersonSummary } from '@/types/workforce';
 
@@ -32,13 +32,14 @@ function contactsHint(s: ContactStats | undefined): string | undefined {
   return [`from ${s.contacts} contacts`, ...parts].join(' · ');
 }
 
-/** "approvals", "assigned tests", "assigned tests or approvals", for the Total Manpower tooltip. */
-const workPhrase = (w: readonly WorkKind[]) => w.map((k) => (k === 'tests' ? 'assigned tests' : 'approvals')).join(' or ');
+/** "approvals", "assigned tests", "assigned tests or other tasks", for the Total Manpower tooltip. */
+const WORK_WORDS: Record<WorkKind, string> = { tests: 'assigned tests', other: 'other tasks', approvals: 'approvals' };
+const workPhrase = (w: readonly WorkKind[]) => (['tests', 'other', 'approvals'] as WorkKind[]).filter((k) => w.includes(k)).map((k) => WORK_WORDS[k]).join(' or ');
 
 /** The summary cards' filters. */
 const CARD_FILTERS: Record<Exclude<CardFilter, null>, (s: PersonSummary) => boolean> = {
   active: hasWork,
-  tests: (s) => s.tests.length > 0,
+  tests: hasWorkTime,
 };
 
 export default function ManpowerDashboard() {
@@ -57,8 +58,9 @@ export default function ManpowerDashboard() {
   const [departments, setDepartments] = useState<string[]>([]);
   // The dashboard opens on Active Manpower: people with work in the range. Total Manpower shows everyone.
   const [cardFilter, setCardFilter] = useState<CardFilter>('active');
-  // "Show": the kinds of work people must have to be listed. Assigned tests by default; nothing ticked shows all manpower.
-  const [work, setWork] = useState<WorkKind[]>(['tests']);
+  // "Show": the kinds of work people must have to be listed. Assigned tests and other tasks (the manpower form) by default;
+  // nothing ticked shows all manpower.
+  const [work, setWork] = useState<WorkKind[]>(['tests', 'other']);
   // One list sorted by utilization; optionally split into department sections, each sorted the same way.
   const [grouped, setGrouped] = useState(false);
   const [selected, setSelected] = useState<PersonSummary | null>(null);
@@ -182,7 +184,7 @@ export default function ManpowerDashboard() {
                   <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
                     {filtered ? (
                       <>
-                        {noWork ? 'No one in this view has tests, approvals or uploads in this range.' : 'No one matches these filters.'}{' '}
+                        {noWork ? 'No one in this view has tests, other tasks, approvals or uploads in this range.' : 'No one matches these filters.'}{' '}
                         <button onClick={clearFilters} className="font-medium text-indigo-600 hover:underline">
                           {noWork ? 'Show everyone' : 'Clear filters'}
                         </button>

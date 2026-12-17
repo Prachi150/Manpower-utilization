@@ -3,20 +3,21 @@ import { atFixedNow, GOOD_SSO, openSignedIn, replayIOsense, showAllManpower, use
 
 /*
  * Expected for today (2 Nov 2026, IST), from fixtures/iosense.ts. The dashboard opens on Today,
- * Active Manpower among people with assigned tests (Asha, Sunil, Meera, Ravi), in one list sorted by utilization. With all
+ * Active Manpower among people with assigned tests or other tasks (Meera, Kiran, Asha, Ravi, Sunil), in one list sorted by utilization. With all
  * manpower shown, Total Manpower lists everyone and Active Manpower everyone but Vikram. By department:
  *   Engineer     Neha Gupta    operator of a plan uploaded today            (RTMS only)
  *                Neha Rao      uploaded results today                       (RTMS only)
  *   HOD          Deepa Shah    approved a plan today; 2 waiting (plan P1, report RES_TEST_1)
  * Utilization (Time Calculation sheet; 1 Nov is a Sunday, so one working day of 405 productive min):
  *   QA Lab       Asha Verma     33% (THB test running since October: 30 min monitoring; heat shock = Thermal Shock 102 min); 1 running, 1 completed; requested a result report
- *                Kiran Das       0%; approved P1 (Lab PIC) today; P2 waiting for them
+ *                Kiran Das      52% (3.5 h logged in the manpower form today: 210 min; no tests); approved P1 (Lab PIC) today; P2 waiting for them
  *                Vikram Singh  nothing: idle
  *   REF R&D      Meera Iyer    367% (15 tests not in the sheet, each a Zero Hour Test: 99 min) 2 scheduled, 1 running, 12 completed
  *   Team Leader  Sunil Mehta    15% (Tensile Strength, 10 samples, started today, ends tomorrow: prep + setup (5 + 10) × 2 + 30 min monitoring; jobTitle fallback) 1 running
  *   TL Lab       Ravi           24% (not in the sheet: 99 min) 1 scheduled; requested plan P1 today
- *   Unmatched: Neha (3, two people), Unknown Person (2), blank (1) from test logs; former.staff@lab.example (1) from RTMS.
- *   9 people, 8 active, 3 waiting approvals; average utilization over the 4 people with tests: 110%.
+ *   Unmatched: Neha (3, two people), Unknown Person (2), blank (1) from test logs; former.staff@lab.example (1) from RTMS;
+ *   rahulSharma (1) from the manpower form.
+ *   9 people, 8 active, 3 waiting approvals; average utilization over the 5 people with tests or other tasks: 98%.
  */
 
 const card = (page: Page, name: string) => page.getByRole('button', { name: `Open ${name}'s work list` });
@@ -52,7 +53,7 @@ test('without a token the page says how to open it (no form); a token added to t
   expect(calls.some((c) => c.method === 'GET' && c.path === '/api/account/contact/customColumns')).toBe(true);
   const tables = calls.filter((c) => c.path === '/api/account/table/getRows3');
   expect(new Set(tables.map((c) => (c.body as { devID: string }).devID))).toEqual(
-    new Set(['Test_Plan', 'Test_Plan_Approval', 'Result_Plan', 'Result_Plan_Approval', 'Result_Upload']),
+    new Set(['Test_Plan', 'Test_Plan_Approval', 'Result_Plan', 'Result_Plan_Approval', 'Result_Upload', 'Manpower_workload']),
   );
   expect(tables[0].body).toEqual({ devID: expect.any(String), limit: 200, page: 1, rawData: true, exactMatch: false });
   expect(calls.filter((c) => /update|delete|save|create/i.test(c.path))).toEqual([]);
@@ -91,45 +92,58 @@ test('the old sso= address forms no longer sign in', async ({ page }) => {
   expect(calls.filter((c) => c.path.startsWith('/api/retrieve-sso-token/'))).toEqual([]);
 });
 
-test('the heading, the default range and Show filter (current month, assigned tests), one list sorted by utilization, and grouping by department', async ({ page }) => {
+test('the heading, the default range and Show filter (today, assigned tests and other tasks), one list sorted by utilization, and grouping by department', async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Manpower Utilization');
   await expect(page.getByRole('button', { name: /^Today\s*02 Nov 2026 - 02 Nov 2026/ })).toBeVisible();
 
-  // Opens on people with assigned tests, Active Manpower picked, highest utilization first.
+  // Opens on people with assigned tests or other tasks (the manpower form), Active Manpower picked, highest utilization first.
   const show = page.getByRole('button', { name: /^Show:/ });
-  await expect(show).toHaveText('Show:Assigned tests');
+  await expect(show).toHaveText('Show:Tests & other tasks');
   await expect(page.getByRole('button', { name: /^Active Manpower/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
-  await expect(kpi(page, 'Total Manpower')).toHaveText('4');
-  await expect(kpi(page, 'Active Manpower')).toHaveText('4');
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
+  await expect(kpi(page, 'Total Manpower')).toHaveText('5');
+  await expect(kpi(page, 'Active Manpower')).toHaveText('5');
   // Approvals waiting are on each person's card, not in a summary card.
   await expect(page.getByRole('button', { name: /^Waiting Approvals/ })).toHaveCount(0);
-  await expect(kpi(page, 'Average Utilization')).toHaveText('110%');
+  await expect(kpi(page, 'Average Utilization')).toHaveText('98%');
   await expect(page.getByRole('button', { name: /^Total Manpower/ })).toHaveAccessibleDescription(
-    'People with assigned tests: 4 of 9 in the lab list Click to show everyone, with or without work in this range',
+    'People with assigned tests or other tasks: 5 of 9 in the lab list Click to show everyone, with or without work in this range',
   );
 
-  // The dropdown: two options with a line each; assigned tests ticked.
+  // The dropdown: three options with a line each; assigned tests and other tasks ticked.
   await show.click();
   await expect(page.getByText('Show people with')).toBeVisible();
   const tests = page.getByRole('checkbox', { name: /^Assigned tests/ });
+  const other = page.getByRole('checkbox', { name: /^Other tasks/ });
   const approvals = page.getByRole('checkbox', { name: /^Approvals/ });
   await expect(tests).toBeChecked();
+  await expect(other).toBeChecked();
   await expect(approvals).not.toBeChecked();
   await expect(page.getByText('Inspecting a test in this date range')).toBeVisible();
+  await expect(page.getByText('Work logged in the manpower form in this date range')).toBeVisible();
   await expect(page.getByText('Approvals waiting on them, or given in this date range')).toBeVisible();
-  // Both: anyone with either, highest utilization first.
+  // Tests only: Kiran, with other tasks but no test, drops out.
+  await other.uncheck();
+  await expect(show).toHaveText('Show:Assigned tests');
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
+  await expect(page.getByRole('button', { name: /^Total Manpower/ })).toHaveAccessibleDescription(/^People with assigned tests: 4 of 9 in the lab list/);
+  // Tests and approvals: anyone with either, highest utilization first.
   await approvals.check();
   await expect(show).toHaveText('Show:Tests & approvals');
-  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta', 'Deepa Shah', 'Kiran Das']);
-  // Approvals only: Deepa (3 items) before Kiran (2), both at 0%.
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta', 'Deepa Shah']);
+  // Approvals only: Kiran (52%) before Deepa (0%).
   await tests.uncheck();
   await expect(show).toHaveText('Show:Approvals');
-  await expect(page.locator('h3')).toHaveText(['Deepa Shah', 'Kiran Das']);
-  // Nothing ticked: all manpower.
+  await expect(page.locator('h3')).toHaveText(['Kiran Das', 'Deepa Shah']);
+  // Other tasks only.
+  await other.check();
   await approvals.uncheck();
+  await expect(show).toHaveText('Show:Other tasks');
+  await expect(page.locator('h3')).toHaveText(['Kiran Das']);
+  // Nothing ticked: all manpower.
+  await other.uncheck();
   await expect(show).toHaveText('Show:All manpower');
   await show.click();
 
@@ -138,8 +152,8 @@ test('the heading, the default range and Show filter (current month, assigned te
   // contact is left out, Meera's two records merge. The line is not on the card itself.
   const tips: [string, string, string][] = [
     ['Total Manpower', 'from 11 contacts · −1 outside included domains · −1 duplicate', 'Click to show everyone, with or without work in this range'],
-    ['Active Manpower', '89% have tests, approvals or uploads in this range', 'Click to show only people with tests, approvals or uploads in this range'],
-    ['Average Utilization', 'across 4 people with tests', 'Click to show only people with tests in this range'],
+    ['Active Manpower', '89% have tests, other tasks, approvals or uploads in this range', 'Click to show only people with tests, other tasks, approvals or uploads in this range'],
+    ['Average Utilization', 'across 5 people with tests or other tasks', 'Click to show only people with tests or other tasks in this range'],
   ];
   for (const [label, hint, action] of tips) {
     const cardButton = page.getByRole('button', { name: new RegExp(`^${label}`) });
@@ -156,15 +170,15 @@ test('the heading, the default range and Show filter (current month, assigned te
   await expect(page.locator('aside')).toHaveCount(0);
   await expect(page.getByText('IOsense live')).toHaveCount(0);
   await expect(kpi(page, 'Active Manpower')).toHaveText('8');
-  await expect(kpi(page, 'Average Utilization')).toHaveText('110%');
+  await expect(kpi(page, 'Average Utilization')).toHaveText('98%');
 
   // One list, no department sections, highest utilization first; Vikram, with nothing in the range, only under Total.
   await expect(page.locator('main section[aria-label^="Department "]')).toHaveCount(0);
   await expect(page.getByText(/sorted by utilization/)).toHaveCount(0);
-  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta', 'Deepa Shah', 'Kiran Das', 'Neha Gupta', 'Neha Rao']);
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta', 'Deepa Shah', 'Neha Gupta', 'Neha Rao']);
   await expect(card(page, 'Vikram Singh')).toHaveCount(0);
   await page.getByRole('button', { name: /^Total Manpower/ }).click();
-  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta', 'Deepa Shah', 'Kiran Das', 'Neha Gupta', 'Neha Rao', 'Vikram Singh']);
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta', 'Deepa Shah', 'Neha Gupta', 'Neha Rao', 'Vikram Singh']);
 
   // "Group by department" (off by default) splits the list into sections, each sorted by utilization. They always stay open.
   const group = page.getByRole('switch', { name: 'Group by department' });
@@ -180,7 +194,7 @@ test('the heading, the default range and Show filter (current month, assigned te
     'Team Leader1 person · 1 active',
     'TL Lab1 person · 1 active',
   ]);
-  await expect(page.locator('h3')).toHaveText(['Neha Gupta', 'Neha Rao', 'Deepa Shah', 'Asha Verma', 'Kiran Das', 'Vikram Singh', 'Meera Iyer', 'Sunil Mehta', 'Ravi']);
+  await expect(page.locator('h3')).toHaveText(['Neha Gupta', 'Neha Rao', 'Deepa Shah', 'Kiran Das', 'Asha Verma', 'Vikram Singh', 'Meera Iyer', 'Sunil Mehta', 'Ravi']);
   await expect(page.getByRole('button', { name: /Collapse all|Expand all/ })).toHaveCount(0);
   // Section headings are plain headings, not buttons that fold the section.
   await expect(page.locator('main section[aria-label^="Department "] > h2 button')).toHaveCount(0);
@@ -194,12 +208,13 @@ test('the heading, the default range and Show filter (current month, assigned te
     // Standard minutes falling in the range ÷ 405 productive min (1 Nov is a Sunday, so one working day): prep and setup
     // on a test's start day, 30 min monitoring each working day it runs, the rest on its end day.
     // Asha: her THB test (running since October) adds 30 min, her heat shock 102 min; Sunil's tensile test (10 samples)
-    // started today and ends tomorrow: 30 + 30 min; Meera's 15 tests are over 100%.
+    // started today and ends tomorrow: 30 + 30 min; Meera's 15 tests are over 100%. Kiran: 3.5 h from the manpower form, no tests.
     'Asha Verma': ['QA Lab', '33%', '1 Active Test'],
     'Sunil Mehta': ['Team Leader', '15%', '1 Active Test'],
     'Meera Iyer': ['REF R&D', '367%', '1 Active Test'],
     Ravi: ['TL Lab', '24%', '0 Active Tests'],
-    'Kiran Das': ['QA Lab', '0%', '0 Active Tests'],
+    'Kiran Das': ['QA Lab', '52%', '0 Active Tests'],
+    'Vikram Singh': ['QA Lab', '0%', '0 Active Tests'],
   };
   for (const [name, [dept, pct, active]] of Object.entries(expected)) {
     const c = card(page, name);
@@ -213,7 +228,8 @@ test('the heading, the default range and Show filter (current month, assigned te
   // LG's colours: more than 80% green, 60–80% yellow, less than 60% red; a legend says so.
   await expect(card(page, 'Meera Iyer').locator('[data-band]')).toHaveAttribute('data-band', 'green');
   await expect(card(page, 'Asha Verma').locator('[data-band]')).toHaveAttribute('data-band', 'red');
-  await expect(card(page, 'Kiran Das').locator('[data-band]')).toHaveAttribute('data-band', 'none');
+  await expect(card(page, 'Kiran Das').locator('[data-band]')).toHaveAttribute('data-band', 'red');
+  await expect(card(page, 'Vikram Singh').locator('[data-band]')).toHaveAttribute('data-band', 'none');
   await expect(page.getByLabel('Utilization colours')).toHaveCount(0);
   // Each card shows the last 7 working days (Mon 26 Oct – Mon 2 Nov); it stays when a status row is opened.
   const trend = card(page, 'Asha Verma').getByRole('figure', { name: 'Utilization, last 7 working days' });
@@ -233,9 +249,26 @@ test('the heading, the default range and Show filter (current month, assigned te
   // Cards count approvals only; Ravi's plan request is in his popup.
   await expect(card(page, 'Ravi')).not.toContainText('Approvals');
   await expect(card(page, 'Ravi')).not.toContainText('Test plans requested');
-  // Only Scheduled, In Progress and Completed are shown.
+  // Kiran's card: the hours from the manpower form as work time, an Other Tasks row (count and hours) that opens to the tasks,
+  // and the tooltip that works it out; the 4 h logged yesterday (a Sunday) are not in Today.
+  const kiran = card(page, 'Kiran Das');
+  await expect(kiran).toContainText('Work time · 2 tasks3.5 h / 6.8 h');
+  await expect(kiran.getByRole('button', { name: 'Expand Other Tasks' })).toContainText('Other Tasks3.5 h2');
+  await expect(kiran.locator('[title^="0 tests with work in this range = 0 h standard time"][title*="+ 2 other tasks logged in the manpower form = 3.5 h, of 6.8 h productive"]')).toHaveCount(2);
+  await kiran.getByRole('button', { name: 'Expand Other Tasks' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(kiran).toContainText('Meetings2 h');
+  await expect(kiran).toContainText('Calibration1.5 h');
+  await kiran.getByRole('button', { name: 'Collapse Other Tasks' }).click();
+  // The last 7 working days (Mon 26 Oct – Mon 2 Nov) skip Sunday, so yesterday's 4 h are on no bar; today shows 52%.
+  const kiranTrend = kiran.getByRole('figure', { name: 'Utilization, last 7 working days' });
+  await expect(kiranTrend.getByRole('listitem').last()).toHaveAccessibleName('Mon 2 Nov: 52%');
+  await expect(kiranTrend.getByRole('listitem').nth(5)).toHaveAccessibleName('Sat 31 Oct: 0%');
+  // The row is on every card, so cards line up; an empty one is greyed out.
+  await expect(card(page, 'Ravi').getByRole('button', { name: 'Expand Other Tasks' })).toBeDisabled();
+  // Only Scheduled, In Progress and Completed are shown (plus the Other Tasks row).
   const meera = card(page, 'Meera Iyer');
-  await expect(meera.getByRole('button', { name: /^Expand / })).toHaveCount(3);
+  await expect(meera.getByRole('button', { name: /^Expand / })).toHaveCount(4);
   for (const hidden of ['Not Started', 'Downtime', 'Cancelled']) await expect(page.getByText(hidden, { exact: true })).toHaveCount(0);
 
   // Not lab staff, and phone numbers, never appear.
@@ -251,8 +284,8 @@ test('the Unmatched names notice lists each raw value with its test count, never
   await showAllManpower(page);
   const notice = page.getByRole('region', { name: 'Unmatched names' });
   // A small tag; the explanation is its tooltip.
-  await expect(notice).toHaveText('4 unmatched names');
-  await expect(notice.getByRole('button')).toHaveAttribute('title', /^4 names could not be tied to one person, so 7 items are not on any card/);
+  await expect(notice).toHaveText('5 unmatched names');
+  await expect(notice.getByRole('button')).toHaveAttribute('title', /^5 names could not be tied to one person, so 8 items are not on any card/);
   // It sits below the people, not above the summary cards.
   const noticeTop = (await notice.boundingBox())!.y;
   expect(noticeTop).toBeGreaterThan((await page.locator('h3').last().boundingBox())!.y);
@@ -266,6 +299,7 @@ test('the Unmatched names notice lists each raw value with its test count, never
     ['Unknown Person', 'test logs', '2', 'matches no one'],
     ['(blank)', 'test logs', '1', 'no inspector entered'],
     ['former.staff@lab.example', 'RTMS', '1', 'matches no one'],
+    ['rahulSharma (Rahul Sharma)', 'work form', '1', 'matches no one'],
   ]);
   // A vendor address is not lab staff: neither a card nor unmatched.
   await expect(page.locator('body')).not.toContainText('auditor@vendor.example');
@@ -282,20 +316,21 @@ test('Department filter and search by name or email', async ({ page }) => {
   // Active Manpower is picked from the start; the figures are those of the department.
   const activeCard = page.getByRole('button', { name: /^Active Manpower/ });
   await expect(activeCard).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
+  await expect(page.locator('h3')).toHaveText(['Kiran Das', 'Asha Verma']);
   await expect(kpi(page, 'Total Manpower')).toHaveText('3');
   await expect(kpi(page, 'Active Manpower')).toHaveText('2');
   // The cards filter the people below; their figures stay those of the department.
   await page.getByRole('button', { name: /^Total Manpower/ }).click();
-  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
+  await expect(page.locator('h3')).toHaveText(['Kiran Das', 'Asha Verma', 'Vikram Singh']);
   await activeCard.click();
   await expect(activeCard).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das']);
+  await expect(page.locator('h3')).toHaveText(['Kiran Das', 'Asha Verma']);
   await expect(kpi(page, 'Total Manpower')).toHaveText('3');
+  // Average Utilization: people with tests or other tasks (Kiran has only other tasks).
   await page.getByRole('button', { name: /^Average Utilization/ }).click();
-  await expect(page.locator('h3')).toHaveText(['Asha Verma']);
+  await expect(page.locator('h3')).toHaveText(['Kiran Das', 'Asha Verma']);
   await page.getByRole('button', { name: /^Total Manpower/ }).click();
-  await expect(page.locator('h3')).toHaveText(['Asha Verma', 'Kiran Das', 'Vikram Singh']);
+  await expect(page.locator('h3')).toHaveText(['Kiran Das', 'Asha Verma', 'Vikram Singh']);
   await page.getByRole('button', { name: 'QA Lab', exact: true }).click();
   await page.getByRole('button', { name: 'Clear all' }).click();
   await page.keyboard.press('Escape');
@@ -366,7 +401,7 @@ test("clicking a person opens a popup listing their work: a section per status, 
   await expect(link).toHaveAttribute('href', 'http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_A1');
   await expect(link).toHaveAttribute('target', '_blank');
 
-  await board.getByPlaceholder('Search tests, plans, parts, chambers, plan IDs...').fill('spike');
+  await board.getByPlaceholder('Search tests, tasks, plans, parts, chambers, plan IDs...').fill('spike');
   await expect(board.locator('article')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(board).toHaveCount(0);
@@ -393,7 +428,43 @@ test('if the bench-test device or an RTMS table fails, a notice names it and the
   await expect(card(page, 'Ravi')).toContainText('No tests in this range');
   await expect(card(page, 'Sunil Mehta')).toContainText('No tests in this range');
   await expect(kpi(page, 'Active Manpower')).toHaveText('6');
-  await expect(page.getByRole('region', { name: 'Unmatched names' })).toHaveText('3 unmatched names');
+  await expect(page.getByRole('region', { name: 'Unmatched names' })).toHaveText('4 unmatched names');
+});
+
+test("if the manpower form's table fails, a notice says so and the rest still loads", async ({ page }) => {
+  await replayIOsense(page, { fail: ['Manpower_workload'] });
+  await openSignedIn(page);
+  await expect(page.getByRole('status').filter({ hasText: 'could not be loaded' })).toContainText(
+    "The manpower form's table Manpower_workload could not be loaded, so other tasks are missing: Internal server error",
+  );
+  // Kiran has no other tasks now, so with the opening Show choice (tests or other tasks) they are not listed.
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
+  await expect(kpi(page, 'Average Utilization')).toHaveText('110%');
+});
+
+test("a person's popup lists their other tasks from the manpower form, with the hours and the row's remark, after the tests", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page);
+  await card(page, 'Kiran Das').locator('h3').click();
+  const board = page.getByRole('dialog', { name: 'Kiran Das tasks' });
+  expect(await board.locator('section').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))).toEqual(['Other Tasks', 'Approvals given', 'Waiting for approval']);
+  await expect(board.locator('header')).toContainText('52%Utilization');
+  const other = board.getByRole('region', { name: 'Other Tasks' });
+  // Starts open, like the test sections; newest first.
+  await expect(other.getByRole('button', { name: /Other Tasks/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(other.locator('article')).toHaveCount(2);
+  await expect(other.locator('article').nth(0)).toContainText('Calibration');
+  await expect(other.locator('article').nth(0)).toContainText('1.5 h');
+  await expect(other.locator('article').nth(0)).toContainText('2 Nov, 11:00');
+  await expect(other.locator('article').nth(0)).toContainText('Daily log');
+  await expect(other.locator('article').nth(1)).toContainText('Meetings');
+  await expect(other.locator('article').nth(1)).toContainText('2 h');
+  // Yesterday's entry is outside Today; the test row never shows.
+  await expect(board).not.toContainText('Stock check');
+  await expect(board).not.toContainText('TEST ENTRY');
+  await page.screenshot({ path: 'test-results/04-other-tasks-popup.png' });
+  await board.getByPlaceholder('Search tests, tasks, plans, parts, chambers, plan IDs...').fill('calib');
+  await expect(board.locator('article')).toHaveCount(1);
 });
 
 test('people outside the chambers: approvals waiting on them, approvals given and uploads, on cards and in their popup', async ({ page }) => {
@@ -451,7 +522,7 @@ test('people outside the chambers: approvals waiting on them, approvals given an
   await expect(given).toContainText('LG_REL_TEST_P3');
   await expect(given).toContainText('R&D TL');
   await page.screenshot({ path: 'test-results/03-approver-popup.png' });
-  await board.getByPlaceholder('Search tests, plans, parts, chambers, plan IDs...').fill('door');
+  await board.getByPlaceholder('Search tests, tasks, plans, parts, chambers, plan IDs...').fill('door');
   await expect(board.locator('article')).toHaveCount(1);
 });
 

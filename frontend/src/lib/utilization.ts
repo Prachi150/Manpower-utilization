@@ -170,8 +170,12 @@ export interface Utilization {
   testsCounted: number;
   /** How many of those matched a Time Calculation row by name (the rest took the default row). */
   testsMatched: number;
-  /** Standard test time in the range, in hours. */
+  /** Work time in the range, in hours: standard test time + other tasks' hours. */
   assignedHours: number;
+  /** Standard test time in the range, in hours. */
+  testHours: number;
+  /** Hours of other tasks (the manpower form) in the range. */
+  otherHours: number;
   /** Productive hours available in the range. */
   totalHours: number;
   /** Working days in the range (at least 1, so a Sunday-only range is treated as one day). */
@@ -216,25 +220,32 @@ export function minutesInRange(
 
 /**
  * The one place utilization is defined: the standard minutes of the person's tests that fall in the
- * range (minutesInRange), divided by the range's productive minutes (working days × (shift − breaks)).
+ * range (minutesInRange), plus the hours they logged in the manpower form for other work in the
+ * range (user, 17 Dec 2026: counted as entered, never capped), divided by the range's productive
+ * minutes (working days × (shift − breaks)).
  */
 export function utilization(
   tests: readonly { start: number; end: number; testName: string; sampleQuantity?: number | null }[],
   range: Range,
   rule: UtilizationRule = LOGIC_SHEET_RULE,
+  otherHours = 0,
 ): Utilization {
   const counted = tests.map((t) => minutesInRange(t, range, rule)).filter((t) => t.minutes > 0);
   const testsCounted = counted.length;
   const testMinutes = counted.reduce((sum, t) => sum + t.minutes, 0);
+  const other = Number.isFinite(otherHours) && otherHours > 0 ? otherHours : 0;
+  const minutes = testMinutes + other * 60;
   const workingDays = Math.max(1, workingDaysIn(range, rule.workingDays));
   const productive = workingDays * productiveMinutesPerDay(rule);
   return {
     testsCounted,
     testsMatched: counted.filter((t) => t.standard.matched).length,
-    assignedHours: testMinutes / 60,
+    assignedHours: minutes / 60,
+    testHours: testMinutes / 60,
+    otherHours: other,
     totalHours: productive / 60,
     workingDays,
-    percent: productive ? (testMinutes / productive) * 100 : 0,
+    percent: productive ? (minutes / productive) * 100 : 0,
   };
 }
 

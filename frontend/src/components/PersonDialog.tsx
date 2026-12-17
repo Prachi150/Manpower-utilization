@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { OTHER_TASKS } from './TaskBreakdown';
 import UtilizationTile from './UtilizationTile';
-import { ActivityRow, PendingRow, TestRow } from './WorkRows';
+import { ActivityRow, OtherTaskRow, PendingRow, TestRow } from './WorkRows';
 import { avatarColor, fmtTestType, utilizationWorking } from '@/lib/format';
 import type { BandLimits, UtilizationRule } from '@/lib/utilization';
 import { devicePageUrl, planPageUrl } from '@/lib/runtimeConfig';
@@ -34,7 +35,7 @@ const WORK_SECTIONS: { key: string; label: string; color: string; kinds: Activit
  * kind (empty sections left out), newest first (waiting: oldest first), paged inside each section.
  */
 export default function PersonDialog({ summary, statuses, rule, bands, pageSize, asOf, onClose }: Props) {
-  const { person, tests, activities, waiting } = summary;
+  const { person, tests, otherTasks, activities, waiting } = summary;
   const [query, setQuery] = useState('');
   const [type, setType] = useState('All');
   const [shown, setShown] = useState<Record<string, number>>({});
@@ -61,6 +62,7 @@ export default function PersonDialog({ summary, statuses, rule, bands, pageSize,
   const visibleTests = tests.filter(
     (t) => (type === 'All' || t.testType === type) && hit(t.testName, t.partName, t.partNumber, t.supplier, t.deviceName, t.planId),
   );
+  const visibleOther = otherTasks.filter((t) => hit(t.title, t.remark));
   const visibleWork = activities.filter((a) => hit(a.title, a.planId, a.stage, a.detail));
   const visibleWaiting = waiting.filter((w) => hit(w.title, w.planId, w.stage));
 
@@ -73,7 +75,7 @@ export default function PersonDialog({ summary, statuses, rule, bands, pageSize,
   /** One section of the list: a header that opens or collapses it, the first rows, and "Show more". */
   const section = <T,>(key: string, label: string, color: string, list: T[], render: (item: T) => React.ReactNode) => {
     const limit = shown[key] ?? pageSize;
-    const open = expanded[key] ?? statuses.some((s) => s.key === key);
+    const open = expanded[key] ?? (key === OTHER_TASKS.key || statuses.some((s) => s.key === key));
     return (
       <section key={key} aria-label={label}>
         {/* A bar per section, with a strip in the section's colour and a round chevron, so sections read apart. */}
@@ -132,6 +134,8 @@ export default function PersonDialog({ summary, statuses, rule, bands, pageSize,
       <TestRow key={t.id} test={t} dot={s.color} deviceUrl={devicePageUrl(t.devID)} />
     ));
   }
+  // Work outside the assigned tests (the manpower form), after the tests: it counts in the utilization like them.
+  add(OTHER_TASKS.key, OTHER_TASKS.label, OTHER_TASKS.color, otherTasks.length > 0, visibleOther, (t) => <OtherTaskRow key={t.id} task={t} dot={OTHER_TASKS.color} />);
   for (const c of WORK_SECTIONS) {
     add(c.key, c.label, c.color, activities.some((a) => c.kinds.includes(a.kind)), visibleWork.filter((a) => c.kinds.includes(a.kind)), (a) => (
       <ActivityRow key={a.id} item={a} dot={c.color} url={a.link ?? (a.kind === 'planApproval' && a.planId ? planPageUrl(a.planId) : null)} />
@@ -186,7 +190,7 @@ export default function PersonDialog({ summary, statuses, rule, bands, pageSize,
                 type="text"
                 value={query}
                 onChange={(e) => filter(() => setQuery(e.target.value))}
-                placeholder="Search tests, plans, parts, chambers, plan IDs..."
+                placeholder="Search tests, tasks, plans, parts, chambers, plan IDs..."
                 className="w-full rounded-md border border-slate-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
               />
             </div>
