@@ -115,6 +115,30 @@ test('with nothing saved, the page shows the dashboard values; edits are checked
   await page.getByRole('checkbox', { name: 'Meera Iyer' }).check();
   await expect(page.getByLabel('People shown', { exact: true })).toHaveText('2 selected');
 
+  // The manpower form's dropdown: the 7 values from dashboard-config.json, each tied by name (none of LG's names are in the
+  // made-up contact list, so each says so); a contact can be picked, a value added or removed.
+  await expect(page.getByLabel('Form people', { exact: true })).toHaveText('7 on the form');
+  const form = page.getByRole('table', { name: 'Manpower form people' });
+  await expect(form.getByRole('row', { name: /^Form person \d/ })).toHaveCount(7);
+  await expect(page.getByLabel('Form person 1 value')).toHaveValue('yadwinderSingh');
+  await expect(page.getByLabel('Form person 1 name')).toHaveValue('Yadwinder Singh');
+  await expect(page.getByLabel('Form person 1 contact')).toHaveValue('');
+  await expect(page.getByLabel('Form person 1 tied to')).toHaveText('No contact has this name: pick one');
+  await page.getByLabel('Form person 1 contact').selectOption('c-kiran');
+  await expect(page.getByLabel('Form person 1 tied to')).toHaveText('Kiran Das (picked)');
+  await page.getByRole('button', { name: '+ Add form value' }).click();
+  await expect(page.getByRole('alert', { name: 'Fix before saving' })).toContainText('Every manpower form row needs the value the form stores.');
+  await page.getByLabel('Form person 8 value').fill('kiranDas');
+  await expect(page.getByLabel('Form person 8 name')).toHaveAttribute('placeholder', 'Kiran Das');
+  await expect(page.getByLabel('Form person 8 tied to')).toHaveText('Kiran Das (by name)');
+  await page.getByLabel('Form person 8 name').fill('Neha');
+  await expect(page.getByLabel('Form person 8 tied to')).toHaveText('Two or more people have this name: pick one');
+  await page.getByLabel('Form person 8 name').fill('Meera');
+  await expect(page.getByLabel('Form person 8 tied to')).toHaveText('Meera Iyer (by name)');
+  await page.getByRole('button', { name: 'Remove form person 7' }).click();
+  await expect(page.getByLabel('Form people', { exact: true })).toHaveText('7 on the form');
+  await expect(page.getByLabel('Form person 7 value')).toHaveValue('kiranDas');
+
   await expect(page.getByText('Unsaved changes')).toBeVisible();
   await expect(save).toBeEnabled();
   await save.click();
@@ -147,6 +171,10 @@ test('with nothing saved, the page shows the dashboard values; edits are checked
   expect((config.utilization as unknown as { defaultSteps: { preparation: number } }).defaultSteps.preparation).toBe(8);
   expect(config.utilization.standardTimes.some((r) => r.test === 'Zero Hour Test')).toBe(true);
   expect(config.people).toEqual({ mode: 'selected', contactIds: ['c-asha', 'c-meera'] });
+  const formPeople = (body.config as { otherWork: { people: unknown[] } }).otherWork.people;
+  expect(formPeople).toHaveLength(7);
+  expect(formPeople[0]).toEqual({ value: 'yadwinderSingh', label: 'Yadwinder Singh', contactId: 'c-kiran' });
+  expect(formPeople[6]).toEqual({ value: 'kiranDas', label: 'Meera', contactId: '' });
 
   // A second save updates the same record.
   await page.getByLabel('Yellow from (%)').fill('55');
@@ -199,17 +227,27 @@ test('the dashboard reads its settings from UserConfig (organisation http://10.1
   await replayIOsense(page);
   const uc = await replayUserConfig(page, {
     id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
-    config: { version: 1, utilization: { bands: { green: 20, yellow: 10 } }, people: { mode: 'selected', contactIds: ['c-asha', 'c-meera'] } },
+    config: {
+      version: 1,
+      utilization: { bands: { green: 20, yellow: 10 } },
+      people: { mode: 'selected', contactIds: ['c-asha', 'c-meera', 'c-vikram'] },
+      // The form value "rahulSharma" (no such contact) is tied to Vikram here, so its 3 h today are his.
+      otherWork: { people: [{ value: 'rahulSharma', label: 'Rahul Sharma', contactId: 'c-vikram' }] },
+    },
   });
   await page.goto(`/?token=${GOOD_SSO}`);
-  // Only the picked people; Asha's 33% is green with the saved limits (green above 20%).
-  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma']);
+  // Only the picked people; Asha's 33% is green with the saved limits (green above 20%). Vikram: 3 h of 405 min = 44%.
+  await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Vikram Singh', 'Asha Verma']);
+  await expect(page.getByRole('button', { name: "Open Asha Verma's work list" }).locator('[data-band]')).toHaveAttribute('data-band', 'green');
+  const vikram = page.getByRole('button', { name: "Open Vikram Singh's work list" });
+  await expect(vikram).toContainText('44%');
+  await expect(vikram).toContainText('Work time · 1 task3 h / 6.8 h');
+  // The saved map replaces the config file's; "rahulSharma" is no longer unmatched (Kiran's "kiranDas" entries still match by name).
+  await expect(page.getByRole('region', { name: 'Unmatched names' })).toHaveText('4 unmatched names');
   // Total Manpower is the people picked in Settings (not everyone, not only the active ones), and says so.
   const total = page.getByRole('button', { name: /^Total Manpower/ });
-  await expect(total.locator('xpath=following-sibling::*[1]//p[1]')).toHaveCount(1);
-  await expect(page.locator('p', { hasText: /^Total Manpower$/ }).locator('xpath=following-sibling::p[1]')).toHaveText('2');
-  await expect(total).toHaveAccessibleDescription(/^2 people picked in Settings, of 9 in the lab list/);
-  await expect(page.getByRole('button', { name: "Open Asha Verma's work list" }).locator('[data-band]')).toHaveAttribute('data-band', 'green');
+  await expect(page.locator('p', { hasText: /^Total Manpower$/ }).locator('xpath=following-sibling::p[1]')).toHaveText('3');
+  await expect(total).toHaveAccessibleDescription(/^3 people picked in Settings, of 9 in the lab list/);
   // A read only, with the organisation header; the dashboard never writes.
   expect(uc.calls.map((c) => [c.method, c.path, c.organisation])).toEqual([['GET', '/api/account/processFlow/byType/manpowerDashboardSettings', 'http://10.102.120.46']]);
 });

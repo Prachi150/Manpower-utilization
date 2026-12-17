@@ -7,6 +7,7 @@ import { fmtDateTime } from '@/lib/format';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import SignInNotice from '../SignInNotice';
 import BandsSection from './BandsSection';
+import OtherWorkSection from './OtherWorkSection';
 import PeopleSection from './PeopleSection';
 import ShiftSection from './ShiftSection';
 import StandardTimesSection from './StandardTimesSection';
@@ -21,6 +22,7 @@ function tidy(s: DashboardSettings): DashboardSettings {
       standardTimes: s.utilization.standardTimes.map((r) => ({ ...r, test: r.test.trim(), match: r.match.map((m) => m.trim()).filter(Boolean) })),
     },
     people: { ...s.people, contactIds: [...new Set(s.people.contactIds)] },
+    otherWork: { people: s.otherWork.people.map((r) => ({ value: r.value.trim(), label: r.label.trim(), contactId: r.contactId.trim() })) },
   };
 }
 
@@ -162,6 +164,7 @@ export default function SettingsPage() {
             <BandsSection bands={draft.utilization.bands} onChange={(bands) => update((d) => ({ ...d, utilization: { ...d.utilization, bands } }))} />
             <StandardTimesSection util={draft.utilization} onChange={(utilization) => update((d) => ({ ...d, utilization }))} />
             <PeopleSection value={draft.people} onChange={(people) => update((d) => ({ ...d, people }))} people={s.people} error={s.peopleError} />
+            <OtherWorkSection value={draft.otherWork} onChange={(otherWork) => update((d) => ({ ...d, otherWork }))} people={s.people} error={s.peopleError} />
           </>
         )}
       </main>

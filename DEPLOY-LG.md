@@ -117,8 +117,8 @@ The settings are in `site/dashboard-config.json`. To change a setting, edit the 
 | `rtms.enabled` | `true` (default): read the RTMS tables (Test_Plan, Test_Plan_Approval, Result_Plan, Result_Plan_Approval, Result_Upload) for approvals, uploads, plans and what waits on whom. `false`: tests only. |
 | `otherWork.enabled` | `true` (default): read the manpower form's table and credit its hours as Other Tasks. `false`: leave the form out. |
 | `otherWork.devID` | The form's table (`Manpower_workload`). |
-| `otherWork.labels` | The form's dropdown: `"<value stored>": "<name shown>"`, e.g. `"yadwinderSingh": "Yadwinder Singh"`. The name is matched to the contact list. Add a line when a person is added to the form. |
-| `otherWork.people` | Fixes for form values under **Unmatched names** (source "work form"): `"<value stored>": "<contact ID>"`, e.g. `"vijaySingh": "<contact ID>"` when two contacts are called Vijay Singh. |
+| `otherWork.labels` | The form's dropdown: `"<value stored>": "<name shown>"`, e.g. `"yadwinderSingh": "Yadwinder Singh"`. The name is matched to the contact list. Add a line when a person is added to the form. Easier on the **Settings page** ("Manpower form: who is who"), which replaces this list once saved. |
+| `otherWork.people` | Fixes for form values under **Unmatched names** (source "work form"): `"<value stored>": "<contact ID>"`, e.g. `"vijaySingh": "<contact ID>"` when two contacts are called Vijay Singh. Or pick the person on the Settings page. |
 | `otherWork.ignoreRowIds` | Form rows never read, by their `_id`; shipped with the test entry made when the form was built. |
 | `statuses` | Statuses shown on cards and in the person popup: `scheduled`, `inProgress`, `completed`. Not Started, Downtime and Cancelled have no source in IOsense yet; they need a code change before they can be listed here. |
 | `taskBoard.pageSize` | Tests shown per status column before **Show more** (default 10). |
@@ -186,7 +186,7 @@ Users see the new version the next time they reload the page.
 | "Chamber … could not be loaded" or "Bench tests could not be loaded" | IOsense didn't answer for that device. The other devices still show. Press **Refresh** to try again. |
 | "RTMS table … could not be loaded" | That table's approvals or uploads are missing; tests and the other tables still show. Press **Refresh** to read the tables again. |
 | "The manpower form's table … could not be loaded" | Other tasks are missing for this load; tests and RTMS work still show. Press **Refresh**. |
-| A form entry is missing from a card | Its name is under **Unmatched names** with source "work form": add it to `otherWork.people` with the contact ID. Entries with no task or no hours beside a name are counted in a notice and not shown; so is the test entry. |
+| A form entry is missing from a card | Its name is under **Unmatched names** with source "work form": on the Settings page, under "Manpower form: who is who", pick the person for that value (or add the value if it is new), then Save. Entries with no task or no hours beside a name are counted in a notice and not shown; so is the test entry. |
 | The first load is slow | The RTMS tables have no date filter and are read whole once per sign-in (about 5,400 rows). Changing the date range afterwards reuses them; **Refresh** reads them again. Set `rtms.enabled` to `false` to check whether they are the cause. |
 | A person is missing | Their tests may be under **Unmatched names** (add an alias), their contact may be in `people.excludeEmailDomains` or `excludeContactIds` (or outside `includeEmailDomains` if you set it), they may share an email with another record and be merged into it, or they have no tests in the range and their department isn't in `people.inspectorDepartments`. |
 | The old version still shows after an update | Reload with Ctrl+F5. |
@@ -203,7 +203,7 @@ All the dashboard's calls are read-only. The dashboard never writes to IOsense.
 | `PUT /api/account/LGEC/testLogs/{page}/{limit}` | Each device's test logs for the selected range |
 | `PUT /api/account/table/getRows3` | The RTMS tables (plans, approvals, result reports, uploads), read whole, 200 rows per call; and the manpower form's table `Manpower_workload`, read on every load |
 
-The **Settings page** (the **Settings** button at the top right of the dashboard, or `http://<server>:8426/settings?token=<SSO token>`) is separate from the dashboard. It edits shift times, breaks, working days, the standard test times, the utilization colours and the people shown, and saves them to the signed-in user's IOsense **UserConfig**. It is the only part that writes to IOsense, and it writes only that user's own settings record. It also reads the contact list to pick people. The dashboard reads these settings on every load; without saved settings, or if the call fails, it uses `dashboard-config.json`.
+The **Settings page** (the **Settings** button at the top right of the dashboard, or `http://<server>:8426/settings?token=<SSO token>`) is separate from the dashboard. It edits shift times, breaks, working days, the standard test times, the utilization colours, the people shown and who each manpower form value is, and saves them to the signed-in user's IOsense **UserConfig**. It is the only part that writes to IOsense, and it writes only that user's own settings record. It also reads the contact list to pick people. The dashboard reads these settings on every load; without saved settings, or if the call fails, it uses `dashboard-config.json`.
 
 | Call (Settings page only) | Purpose |
 |---|---|

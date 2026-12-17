@@ -5,7 +5,7 @@ import { latestReportLinks, RTMS_TABLES, toRtmsWork, type RtmsRows, type RtmsTab
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { shownStatuses } from '@/lib/status';
 import { toTests } from '@/lib/tests';
-import { toUtilizationRule } from '@/lib/dashboardSettings';
+import { defaultSettings, toOtherWorkMaps, toUtilizationRule } from '@/lib/dashboardSettings';
 import { TREND_LOOKBACK_DAYS } from '@/lib/utilization';
 import { buildWorkforce } from '@/lib/workforce';
 import type { OtherTask, Range, Test, WorkforceView } from '@/types/workforce';
@@ -65,7 +65,7 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
   const cfg = runtimeConfig();
   const rtms: Promise<RtmsLoad> = cfg.rtms.enabled ? loadRtms(!!opts.refresh) : Promise.resolve({ rows: {}, failed: [] });
   // The settings saved on the Settings page (IOsense UserConfig, a read). Never blocks the dashboard: without them dashboard-config.json applies.
-  const settings = loadSettings().then(
+  const settings = loadSettings(defaultSettings(cfg.utilization, undefined, cfg.otherWork)).then(
     (record): { record: SettingsRecord | null; error?: string } => ({ record }),
     (e: unknown) => ({ record: null, error: message(e) }),
   );
@@ -137,7 +137,7 @@ export async function loadWorkforce(range: Range, opts: { asOf: number; signal?:
     activities: work.activities,
     pending: work.pending,
     otherTasks,
-    otherWork: { labels: cfg.otherWork.labels, people: cfg.otherWork.people },
+    otherWork: saved ? toOtherWorkMaps(saved) : { labels: cfg.otherWork.labels, people: cfg.otherWork.people },
     people,
     contactStats: contactStats(contacts, cfg.people, people),
     range,

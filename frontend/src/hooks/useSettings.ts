@@ -32,7 +32,7 @@ export function useSettings() {
     let alive = true;
     (async () => {
       const cfg = await loadRuntimeConfig();
-      if (alive) setDefaults(defaultSettings(cfg.utilization));
+      if (alive) setDefaults(defaultSettings(cfg.utilization, undefined, cfg.otherWork));
       const token = takeTokenFromUrl();
       if (token) {
         try {
@@ -52,7 +52,7 @@ export function useSettings() {
     if (status !== 'loading') return;
     let alive = true;
     (async () => {
-      const base = defaultSettings(runtimeConfig().utilization);
+      const base = defaultSettings(runtimeConfig().utilization, undefined, runtimeConfig().otherWork);
       // People and settings load side by side; without the contact list the rest can still be edited.
       const [contacts, record] = await Promise.allSettled([fetchContacts(), loadSettings(base)]);
       if (!alive) return;

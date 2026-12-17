@@ -1,4 +1,6 @@
+import { DEFAULT_OTHER_WORK, formLabel, type OtherWorkConfig } from './otherWork';
 import { parseStandardTimes } from './runtimeConfig';
+import { clean, norm } from './text';
 import { BAND_LIMITS, LOGIC_SHEET_RULE, STEP_KEYS, rowMinutes, type StandardTime, type TestSteps, type UtilizationRule } from './utilization';
 
 /**
@@ -18,6 +20,16 @@ export const DEFAULT_ENTRY_NAME = 'Other tests';
 export interface BreakItem {
   label: string;
   minutes: number;
+}
+
+/** One value of the manpower form's people dropdown, and who it is on the dashboard. */
+export interface FormPerson {
+  /** The value the form stores (D1), e.g. "yadwinderSingh". Must match the form exactly. */
+  value: string;
+  /** The name the form shows for it; the dashboard matches it to the contact list when no contact is picked. */
+  label: string;
+  /** The contact ID it is tied to; "" = find the person by the label. */
+  contactId: string;
 }
 
 export interface DashboardSettings {
@@ -46,6 +58,10 @@ export interface DashboardSettings {
     mode: 'all' | 'selected';
     /** Primary contact IDs of the people shown when mode is "selected". */
     contactIds: string[];
+  };
+  /** The manpower form (lib/otherWork.ts): its dropdown values and who each is. */
+  otherWork: {
+    people: FormPerson[];
   };
 }
 
@@ -88,7 +104,17 @@ function stepsOfDefault(rule: UtilizationRule): TestSteps {
  * not in the workbook: 09:00 is a placeholder, and the end follows from the configured shift length.
  * The default entry starts with the times the dashboard uses for tests not listed (Zero Hour Test's).
  */
-export function defaultSettings(rule: UtilizationRule = LOGIC_SHEET_RULE, bands: { green: number; yellow: number } = BAND_LIMITS): DashboardSettings {
+/** The form's dropdown rows from dashboard-config.json: its labels, plus any override to a contact ID. */
+export function formPeopleOf(cfg: Pick<OtherWorkConfig, 'labels' | 'people'>): FormPerson[] {
+  const values = [...new Set([...Object.keys(cfg.labels), ...Object.keys(cfg.people)].map(clean).filter(Boolean))];
+  return values.map((value) => ({ value, label: formLabel(value, cfg.labels), contactId: clean(cfg.people[value]) }));
+}
+
+export function defaultSettings(
+  rule: UtilizationRule = LOGIC_SHEET_RULE,
+  bands: { green: number; yellow: number } = BAND_LIMITS,
+  otherWork: Pick<OtherWorkConfig, 'labels' | 'people'> = DEFAULT_OTHER_WORK,
+): DashboardSettings {
   const start = '09:00';
   return {
     version: SETTINGS_VERSION,
@@ -105,7 +131,21 @@ export function defaultSettings(rule: UtilizationRule = LOGIC_SHEET_RULE, bands:
       standardTimes: rule.standardTimes.map((r) => ({ test: r.test, match: [...r.match], steps: { ...r.steps } })),
     },
     people: { mode: 'all', contactIds: [] },
+    otherWork: { people: formPeopleOf(otherWork) },
   };
+}
+
+/** The settings as the dashboard ties form values to people: labels for the auto-match, overrides to a contact ID. */
+export function toOtherWorkMaps(s: DashboardSettings): Pick<OtherWorkConfig, 'labels' | 'people'> {
+  const labels: Record<string, string> = {};
+  const people: Record<string, string> = {};
+  for (const r of s.otherWork.people) {
+    const value = clean(r.value);
+    if (!value) continue;
+    labels[value] = clean(r.label) || formLabel(value, {});
+    if (clean(r.contactId)) people[value] = clean(r.contactId);
+  }
+  return { labels, people };
 }
 
 /**
@@ -156,6 +196,14 @@ export function parseSettings(json: unknown, defaults: DashboardSettings = defau
   const legacy = typeof util.defaultTest === 'string' ? rows.find((r) => r.test === util.defaultTest) : undefined;
   const defaultSteps = STEP_KEYS.every((k) => steps[k] >= 0) ? steps : legacy ? { ...legacy.steps } : { ...defaults.utilization.defaultSteps };
   const ids = Array.isArray(people.contactIds) ? [...new Set(people.contactIds.filter((x): x is string => typeof x === 'string' && x.trim() !== ''))] : [];
+  const form = obj(j.otherWork);
+  const formPeople = Array.isArray(form.people)
+    ? form.people.flatMap((r): FormPerson[] => {
+        const o = obj(r);
+        const value = typeof o.value === 'string' ? clean(o.value) : '';
+        return value ? [{ value, label: typeof o.label === 'string' && clean(o.label) ? clean(o.label) : formLabel(value, {}), contactId: typeof o.contactId === 'string' ? clean(o.contactId) : '' }] : [];
+      })
+    : defaults.otherWork.people.map((r) => ({ ...r }));
   return {
     version: SETTINGS_VERSION,
     shift: {
@@ -171,6 +219,7 @@ export function parseSettings(json: unknown, defaults: DashboardSettings = defau
       standardTimes: rows,
     },
     people: { mode: people.mode === 'selected' ? 'selected' : 'all', contactIds: ids },
+    otherWork: { people: formPeople },
   };
 }
 
@@ -196,5 +245,8 @@ export function settingsProblems(s: DashboardSettings): string[] {
   const bad = (steps: TestSteps) => STEP_KEYS.some((k) => !Number.isFinite(steps[k]) || steps[k] < 0);
   if (bad(s.utilization.defaultSteps) || rows.some((r) => bad(r.steps))) out.push('Step minutes must be 0 or more.');
   if (s.people.mode === 'selected' && !s.people.contactIds.length) out.push('Select at least one person, or show everyone.');
+  const values = s.otherWork.people.map((r) => norm(r.value));
+  if (values.some((v) => !v)) out.push('Every manpower form row needs the value the form stores.');
+  if (new Set(values.filter(Boolean)).size !== values.filter(Boolean).length) out.push('Two manpower form rows have the same value.');
   return out;
 }
