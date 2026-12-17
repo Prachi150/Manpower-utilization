@@ -225,6 +225,7 @@ export function buildWorkforce(input: WorkforceInput): WorkforceView {
     bands: input.bands ?? BAND_LIMITS,
     userConfig: input.userConfig ?? { state: 'none', message: 'Settings from dashboard-config.json.' },
     contactStats: input.contactStats,
+    pickedPeople: only ? input.people.filter((p) => only.has(p.id)).length : undefined,
   };
 }
 

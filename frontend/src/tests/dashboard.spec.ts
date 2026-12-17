@@ -3,8 +3,8 @@ import { atFixedNow, GOOD_SSO, openSignedIn, replayIOsense, showAllManpower, use
 
 /*
  * Expected for today (2 Nov 2026, IST), from fixtures/iosense.ts. The dashboard opens on Today,
- * Active Manpower among people with assigned tests or other tasks (Meera, Kiran, Asha, Ravi, Sunil), in one list sorted by utilization. With all
- * manpower shown, Total Manpower lists everyone and Active Manpower everyone but Vikram. By department:
+ * Active Manpower among people with assigned tests or other tasks (Meera, Kiran, Asha, Ravi, Sunil), in one list sorted by utilization. The
+ * summary cards always count the whole lab list (after department and search): Total 9, Active everyone but Vikram (8). By department:
  *   Engineer     Neha Gupta    operator of a plan uploaded today            (RTMS only)
  *                Neha Rao      uploaded results today                       (RTMS only)
  *   HOD          Deepa Shah    approved a plan today; 2 waiting (plan P1, report RES_TEST_1)
@@ -103,14 +103,17 @@ test('the heading, the default range and Show filter (today, assigned tests and 
   await expect(show).toHaveText('Show:Tests & other tasks');
   await expect(page.getByRole('button', { name: /^Active Manpower/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
-  await expect(kpi(page, 'Total Manpower')).toHaveText('5');
-  await expect(kpi(page, 'Active Manpower')).toHaveText('5');
+  // The summary cards count the whole lab list, whatever Show lists: Total is everyone, not the people listed (user, 17 Dec 2026).
+  await expect(kpi(page, 'Total Manpower')).toHaveText('9');
+  await expect(kpi(page, 'Active Manpower')).toHaveText('8');
   // Approvals waiting are on each person's card, not in a summary card.
   await expect(page.getByRole('button', { name: /^Waiting Approvals/ })).toHaveCount(0);
   await expect(kpi(page, 'Average Utilization')).toHaveText('98%');
   await expect(page.getByRole('button', { name: /^Total Manpower/ })).toHaveAccessibleDescription(
-    'People with assigned tests or other tasks: 5 of 9 in the lab list Click to show everyone, with or without work in this range',
+    'from 11 contacts · −1 outside included domains · −1 duplicate Click to show everyone, with or without work in this range',
   );
+  // Total Manpower is not "pressed" while Show narrows the list; clicking it lists everyone (card and Show cleared).
+  await expect(page.getByRole('button', { name: /^Total Manpower/ })).toHaveAttribute('aria-pressed', 'false');
 
   // The dropdown: three options with a line each; assigned tests and other tasks ticked.
   await show.click();
@@ -128,7 +131,7 @@ test('the heading, the default range and Show filter (today, assigned tests and 
   await other.uncheck();
   await expect(show).toHaveText('Show:Assigned tests');
   await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma', 'Ravi', 'Sunil Mehta']);
-  await expect(page.getByRole('button', { name: /^Total Manpower/ })).toHaveAccessibleDescription(/^People with assigned tests: 4 of 9 in the lab list/);
+  await expect(kpi(page, 'Total Manpower')).toHaveText('9');
   // Tests and approvals: anyone with either, highest utilization first.
   await approvals.check();
   await expect(show).toHaveText('Show:Tests & approvals');
@@ -178,6 +181,7 @@ test('the heading, the default range and Show filter (today, assigned tests and 
   await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta', 'Deepa Shah', 'Neha Gupta', 'Neha Rao']);
   await expect(card(page, 'Vikram Singh')).toHaveCount(0);
   await page.getByRole('button', { name: /^Total Manpower/ }).click();
+  await expect(page.getByRole('button', { name: /^Total Manpower/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Kiran Das', 'Asha Verma', 'Ravi', 'Sunil Mehta', 'Deepa Shah', 'Neha Gupta', 'Neha Rao', 'Vikram Singh']);
 
   // "Group by department" (off by default) splits the list into sections, each sorted by utilization. They always stay open.
@@ -276,6 +280,28 @@ test('the heading, the default range and Show filter (today, assigned tests and 
   await expect(page.locator('body')).not.toContainText('00000 00000');
   await expect(page.getByRole('status')).toContainText('1 test log has no start date');
   await page.screenshot({ path: 'test-results/01-dashboard.png', fullPage: true });
+});
+
+test('Total Manpower counts the whole lab list and, clicked, lists everyone even when Show was narrowing the list', async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page);
+  const show = page.getByRole('button', { name: /^Show:/ });
+  await expect(show).toHaveText('Show:Tests & other tasks');
+  await expect(page.locator('h3')).toHaveCount(5);
+  await expect(kpi(page, 'Total Manpower')).toHaveText('9');
+  await page.getByRole('button', { name: /^Total Manpower/ }).click();
+  await expect(show).toHaveText('Show:All manpower');
+  await expect(page.locator('h3')).toHaveCount(9);
+  await expect(kpi(page, 'Total Manpower')).toHaveText('9');
+  await expect(kpi(page, 'Active Manpower')).toHaveText('8');
+  // Narrowing again (Show: Approvals) leaves the figures alone.
+  await show.click();
+  await page.getByRole('checkbox', { name: /^Approvals/ }).check();
+  await show.click();
+  await expect(page.locator('h3')).toHaveText(['Kiran Das', 'Deepa Shah']);
+  await expect(kpi(page, 'Total Manpower')).toHaveText('9');
+  await expect(kpi(page, 'Active Manpower')).toHaveText('8');
+  await expect(kpi(page, 'Average Utilization')).toHaveText('98%');
 });
 
 test('the Unmatched names notice lists each raw value with its test count, never guessing', async ({ page }) => {

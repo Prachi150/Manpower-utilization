@@ -14,11 +14,16 @@ interface Props {
   /** People with tests or other tasks in the range (the average is over them). */
   withTests: number;
   filter: CardFilter;
+  /** Everyone is listed: no card picked and nothing ticked under Show (Total Manpower reads as pressed). */
+  everyone: boolean;
   onFilter: (f: CardFilter) => void;
+  /** Total Manpower: list everyone (clears the card and the Show filter). */
+  onEveryone: () => void;
   bands?: BandLimits;
 }
 
-/* Definitions (iosense.md §5–7): Total Manpower = everyone shown (the lab's contact list, after filters); Active Manpower = with a test or
+/* Definitions (iosense.md §5–7): Total Manpower = everyone in the lab list (after the Settings pick, department and search; never the Show
+   filter or a picked card); Active Manpower = with a test or
    RTMS work (approval, result upload, plan) or other tasks (the manpower form) in the range;
    utilization = (standard test time + other tasks' hours) ÷ productive time (lib/utilization.ts), averaged over people with tests or other tasks. Each card filters the people below. */
 
@@ -88,8 +93,8 @@ export default function KPISection(p: Props) {
         value={p.total}
         hint={p.totalHint ?? 'Everyone in the lab list'}
         action="Click to show everyone, with or without work in this range"
-        pressed={p.filter === null}
-        onClick={() => p.onFilter(null)}
+        pressed={p.everyone}
+        onClick={p.onEveryone}
         iconBg="bg-indigo-50"
         icon={
           <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">

@@ -175,6 +175,8 @@ export interface WorkforceView {
   userConfig: UserConfigStatus;
   /** How the IOsense contact list became the people shown. */
   contactStats?: import('@/lib/people').ContactStats;
+  /** With "only the people I pick" in Settings: how many of the lab list are picked. Undefined when everyone is shown. */
+  pickedPeople?: number;
 }
 
 /** The dashboard's read of its settings from IOsense UserConfig. */

@@ -18,8 +18,12 @@ import type { PersonSummary } from '@/types/workforce';
 const DEFAULT_PRESET = 'Today';
 const defaultRange = (): DateRange => ({ ...computePreset(DEFAULT_PRESET), presetLabel: DEFAULT_PRESET, periodicity: getPeriodicityOptions(DEFAULT_PRESET)[0] });
 
-/** "from 117 contacts · −11 excluded domains · −1 duplicate": why the contact list and the people shown differ. */
-function contactsHint(s: ContactStats | undefined): string | undefined {
+/**
+ * "from 117 contacts · −11 excluded domains · −1 duplicate": why the contact list and the people shown differ.
+ * With people picked in Settings: "8 people picked in Settings, of 105 in the lab list".
+ */
+function contactsHint(s: ContactStats | undefined, picked: number | undefined): string | undefined {
+  if (picked != null && s) return `${picked} ${picked === 1 ? 'person' : 'people'} picked in Settings, of ${s.people} in the lab list`;
   if (!s) return undefined;
   const parts = [
     [s.leftOut['excluded domain'], 'excluded domains'],
@@ -31,10 +35,6 @@ function contactsHint(s: ContactStats | undefined): string | undefined {
     .map(([n, label]) => `−${n} ${label}`);
   return [`from ${s.contacts} contacts`, ...parts].join(' · ');
 }
-
-/** "approvals", "assigned tests", "assigned tests or other tasks", for the Total Manpower tooltip. */
-const WORK_WORDS: Record<WorkKind, string> = { tests: 'assigned tests', other: 'other tasks', approvals: 'approvals' };
-const workPhrase = (w: readonly WorkKind[]) => (['tests', 'other', 'approvals'] as WorkKind[]).filter((k) => w.includes(k)).map((k) => WORK_WORDS[k]).join(' or ');
 
 /** The summary cards' filters. */
 const CARD_FILTERS: Record<Exclude<CardFilter, null>, (s: PersonSummary) => boolean> = {
@@ -66,27 +66,30 @@ export default function ManpowerDashboard() {
   const [selected, setSelected] = useState<PersonSummary | null>(null);
   const closeBoard = useCallback(() => setSelected(null), []);
 
-  // Show, Department and search filters; the summary cards count these people, so their figures don't change when a card is picked.
-  const filteredPeople = useMemo(() => {
+  // Department and search filters: the lab list (after the Settings pick) narrowed to a department or a name. The summary cards
+  // count these people, so Total Manpower is everyone in the lab list (user, 17 Dec 2026), whatever Show or card is picked.
+  const labPeople = useMemo(() => {
     const all = view?.people ?? [];
     return all
       .filter(
         (s) =>
-          (!work.length || work.some((k) => WORK_FILTERS[k](s))) &&
           (!departments.length || departments.includes(s.person.department)) &&
           (personIds.length ? personIds.includes(s.person.id) : matchesSearch(s.person, search)),
       )
       .sort(byUtilization);
-  }, [view, work, departments, personIds, search]);
-  // A picked card narrows the people shown below it.
-  const people = useMemo(() => (cardFilter ? filteredPeople.filter(CARD_FILTERS[cardFilter]) : filteredPeople), [filteredPeople, cardFilter]);
+  }, [view, departments, personIds, search]);
+  // Show (the kinds of work people must have) and a picked card narrow the people listed below the cards.
+  const people = useMemo(
+    () => labPeople.filter((s) => (!work.length || work.some((k) => WORK_FILTERS[k](s))) && (!cardFilter || CARD_FILTERS[cardFilter](s))),
+    [labPeople, work, cardFilter],
+  );
   // Department sections (when grouped): departments A–Z, "Not set" last; people keep the utilization order inside each.
   const groups = useMemo(() => {
     const map = new Map<string, PersonSummary[]>();
     for (const s of people) map.set(s.person.department, [...(map.get(s.person.department) ?? []), s]);
     return [...map.entries()].sort(([a], [b]) => byDepartment(a, b));
   }, [people]);
-  const kpi = totals(filteredPeople);
+  const kpi = totals(labPeople);
   const filtered = !!(search || personIds.length || departments.length || cardFilter || work.length);
   // Only the opening Active Manpower pick (with any Show choice) is set: no one in view has work in the range.
   const noWork = cardFilter === 'active' && !search && !personIds.length && !departments.length;
@@ -97,7 +100,12 @@ export default function ManpowerDashboard() {
     setCardFilter(null);
     setWork([]);
   };
-  const totalHint = work.length && view ? `People with ${workPhrase(work)}: ${kpi.totalPeople} of ${view.people.length} in the lab list` : contactsHint(view?.contactStats);
+  const totalHint = contactsHint(view?.contactStats, view?.pickedPeople);
+  // Total Manpower lists everyone: no card picked and nothing ticked under Show.
+  const showEveryone = () => {
+    setCardFilter(null);
+    setWork([]);
+  };
   const cfg = runtimeConfig();
 
   return (
@@ -176,7 +184,9 @@ export default function ManpowerDashboard() {
                 bands={view.bands}
                 withTests={kpi.peopleWithTests}
                 filter={cardFilter}
+                everyone={cardFilter === null && work.length === 0}
                 onFilter={setCardFilter}
+                onEveryone={showEveryone}
               />
 
               <div className="mt-4">

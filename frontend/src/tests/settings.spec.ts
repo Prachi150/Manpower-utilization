@@ -204,6 +204,11 @@ test('the dashboard reads its settings from UserConfig (organisation http://10.1
   await page.goto(`/?token=${GOOD_SSO}`);
   // Only the picked people; Asha's 33% is green with the saved limits (green above 20%).
   await expect(page.locator('h3')).toHaveText(['Meera Iyer', 'Asha Verma']);
+  // Total Manpower is the people picked in Settings (not everyone, not only the active ones), and says so.
+  const total = page.getByRole('button', { name: /^Total Manpower/ });
+  await expect(total.locator('xpath=following-sibling::*[1]//p[1]')).toHaveCount(1);
+  await expect(page.locator('p', { hasText: /^Total Manpower$/ }).locator('xpath=following-sibling::p[1]')).toHaveText('2');
+  await expect(total).toHaveAccessibleDescription(/^2 people picked in Settings, of 9 in the lab list/);
   await expect(page.getByRole('button', { name: "Open Asha Verma's work list" }).locator('[data-band]')).toHaveAttribute('data-band', 'green');
   // A read only, with the organisation header; the dashboard never writes.
   expect(uc.calls.map((c) => [c.method, c.path, c.organisation])).toEqual([['GET', '/api/account/processFlow/byType/manpowerDashboardSettings', 'http://10.102.120.46']]);
